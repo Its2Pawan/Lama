@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 // Lama by Its2Pawan
 package com.itspawan.lama
 
@@ -81,7 +83,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                     }
                     withContext(Dispatchers.Main) { dlLabel = result; dlProgress = -1f }
                 }
-            }, enabled = selInst != null && dlProgress < 0, Modifier.defaultMinSize(minHeight = 48.dp)) {
+            }, enabled = selInst != null && dlProgress < 0, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
                 Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp))
                 Text(if (selInst != null && VersionManager.isInstalled(ctx, selInst.version))
                     "Re-download ${selInst.version}" else "Download ${selInst?.version ?: ""}")
