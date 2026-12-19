@@ -9,6 +9,9 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -131,7 +134,7 @@ fun ModsScreen(inst: Instance?, persist: () -> Unit) {
 fun ReplaysScreen(store: Store) {
     val ctx = LocalContext.current
     val dir = File(ctx.getExternalFilesDir(null), "replays")
-    var files by remember { mutableStateOf(dir.listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()) }
+    var files by remember { mutableStateOf<List<File>>(dir.listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()) }
     Column(Modifier.fillMaxSize()) {
         Title("Replays", "Instant replay buffer and Render Studio. Watermark: Made with ${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}")
         Panel {
@@ -147,7 +150,7 @@ fun ReplaysScreen(store: Store) {
         if (files.isEmpty()) Text("No replays yet. Recordings will appear here.", color = Color(0xFF9AA7B1))
         LazyVerticalGrid(GridCells.Adaptive(220.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(files) { f ->
+            items(files, key = { it.absolutePath }) { f: File ->
                 Panel {
                     Icon(Icons.Default.Movie, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(f.name, fontWeight = FontWeight.Bold)
