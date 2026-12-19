@@ -18,3 +18,11 @@ Lama by Its2Pawan
     Noto Sans and Noto Sans Mono (Copyright Google / Noto Project
     Authors), OFL 1.1. Full OFL text: https://openfontlicense.org
 - Lama logo: artwork provided by Its2Pawan.
+
+## Prepacked runtime components (build-time, scripts/fetch-runtime.sh)
+- Mobile OpenJDK 8/17/21 builds: PojavLauncherTeam/android-openjdk-build-multiarch
+  (GPLv2 with Classpath Exception). No PojavLauncher application code is used.
+- GL4ES renderer: PojavLauncherTeam/gl4es-114-extra (MIT).
+- LWJGL3 (BSD-3-Clause), Mesa 3D (MIT).
+- Minecraft version files are downloaded at runtime from Mojang's official
+  piston-meta servers and SHA-1 verified; they are not redistributed in the APK.

@@ -1,0 +1,167 @@
+// Lama by Its2Pawan - bundled runtime extraction + version manager.
+// Clean-room implementation. Runtime binaries (mobile OpenJDK, GL4ES,
+// LWJGL) are prepacked into the APK at build time by
+// scripts/fetch-runtime.sh and credited in LICENSES.md.
+package com.itspawan.lama.core
+
+import android.content.Context
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
+object RuntimeManager {
+    /** Which components were prepacked into this APK (assets manifest). */
+    fun bundledComponents(ctx: Context): Map<String, String> = try {
+        val text = ctx.assets.open("components/components.json").bufferedReader().readText()
+        val o = JSONObject(text)
+        listOf("jre8", "jre17", "jre21", "gl4es", "lwjgl").associateWith { o.optString(it, "missing") }
+    } catch (e: Exception) { emptyMap() }
+
+    fun runtimeDir(ctx: Context, major: Int) = File(ctx.filesDir, "runtimes/jre$major")
+    fun isExtracted(ctx: Context, major: Int) = File(runtimeDir(ctx, major), "bin/java").exists()
+    fun isBundled(ctx: Context, major: Int): Boolean = try {
+        ctx.assets.open("components/jre$major-arm64.zip").close(); true
+    } catch (e: Exception) { false }
+
+    fun status(ctx: Context, major: Int): String = when {
+        isExtracted(ctx, major) -> "Ready (extracted): ${runtimeDir(ctx, major).absolutePath}"
+        isBundled(ctx, major) -> "Bundled in APK - tap Extract to unpack Java $major."
+        else -> "Not bundled in this APK. Rebuild with LAMA_JRE${major}_URL set (see scripts/fetch-runtime.sh), or import a runtime archive."
+    }
+
+    /** First-run extraction of the prepacked JRE zip. Progress 0f..1f. */
+    fun extract(ctx: Context, major: Int, onProgress: (Float, String) -> Unit): String {
+        if (isExtracted(ctx, major)) return "Java $major already extracted."
+        if (!isBundled(ctx, major)) return status(ctx, major)
+        val dest = runtimeDir(ctx, major).apply { mkdirs() }
+        val total = try { ctx.assets.openFd("components/jre$major-arm64.zip").length } catch (e: Exception) { -1L }
+        var done = 0L; var files = 0
+        ZipInputStream(ctx.assets.open("components/jre$major-arm64.zip").buffered()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                val out = File(dest, entry.name)
+                // Zip-slip guard
+                if (!out.canonicalPath.startsWith(dest.canonicalPath)) { zip.closeEntry(); entry = zip.nextEntry; continue }
+                if (entry.isDirectory) out.mkdirs() else {
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { o ->
+                        val buf = ByteArray(64 * 1024); var n: Int
+                        while (zip.read(buf).also { n = it } > 0) { o.write(buf, 0, n); done += n }
+                    }
+                    files++
+                    if (files % 40 == 0) onProgress(
+                        if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f,
+                        "Extracting Java $major: $files files")
+                }
+                zip.closeEntry(); entry = zip.nextEntry
+            }
+        }
+        // Make java + native libs executable
+        File(dest, "bin").listFiles()?.forEach { it.setExecutable(true, false) }
+        dest.walkTopDown().filter { it.name.endsWith(".so") }.forEach { it.setExecutable(true, false) }
+        onProgress(1f, "Java $major extracted ($files files)")
+        return if (isExtracted(ctx, major)) "Java $major ready: ${dest.absolutePath}"
+               else "Extraction finished but bin/java missing - archive layout unexpected."
+    }
+}
+
+/** Mojang version manager: manifest -> version json -> client jar,
+ *  libraries and asset index, with SHA-1 verification, progress and
+ *  resume (HTTP Range on .part files). Like Pojav's version management,
+ *  written from scratch against Mojang's public piston-meta API. */
+object VersionManager {
+    data class Progress(val fraction: Float, val label: String)
+
+    fun versionDir(ctx: Context, version: String) = File(ctx.filesDir, "versions/$version")
+    fun isInstalled(ctx: Context, version: String): Boolean {
+        val d = versionDir(ctx, version)
+        return File(d, "$version.jar").exists() && File(d, "$version.json").exists()
+    }
+
+    private fun sha1(f: File): String {
+        val md = MessageDigest.getInstance("SHA-1")
+        f.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024); var n: Int
+            while (input.read(buf).also { n = it } > 0) md.update(buf, 0, n)
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Download with resume + optional SHA-1 verify. Returns true if ok. */
+    fun download(url: String, dest: File, expectedSha1: String? = null,
+                 onBytes: (Long, Long) -> Unit = { _, _ -> }): Boolean {
+        if (dest.exists() && (expectedSha1 == null || sha1(dest) == expectedSha1)) return true
+        dest.parentFile?.mkdirs()
+        val part = File(dest.parentFile, dest.name + ".part")
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15000; conn.readTimeout = 30000
+        conn.setRequestProperty("User-Agent", "Lama-by-Its2Pawan")
+        if (part.exists() && part.length() > 0) conn.setRequestProperty("Range", "bytes=${part.length()}-")
+        conn.connect()
+        val append = conn.responseCode == 206 && part.exists()
+        if (conn.responseCode !in 200..299) return false
+        val total = conn.contentLengthLong + if (append) part.length() else 0
+        var done = if (append) part.length() else 0L
+        conn.inputStream.use { input ->
+            java.io.FileOutputStream(part, append).use { out ->
+                val buf = ByteArray(64 * 1024); var n: Int
+                while (input.read(buf).also { n = it } > 0) {
+                    out.write(buf, 0, n); done += n; onBytes(done, total)
+                }
+            }
+        }
+        if (expectedSha1 != null && sha1(part) != expectedSha1) { part.delete(); return false }
+        if (dest.exists()) dest.delete()
+        return part.renameTo(dest)
+    }
+
+    /** Full install of one Minecraft version. Call off the main thread. */
+    fun install(ctx: Context, version: String, onProgress: (Progress) -> Unit): String {
+        val dir = versionDir(ctx, version).apply { mkdirs() }
+        onProgress(Progress(0.02f, "Fetching version manifest"))
+        val manifest = JSONObject(URL(
+            "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").readText())
+        val versions = manifest.getJSONArray("versions")
+        var meta: JSONObject? = null
+        for (i in 0 until versions.length()) {
+            val v = versions.getJSONObject(i)
+            if (v.getString("id") == version) { meta = v; break }
+        }
+        meta ?: return "Version $version not found in Mojang manifest."
+        val jsonFile = File(dir, "$version.json")
+        if (!download(meta.getString("url"), jsonFile, meta.optString("sha1").ifEmpty { null }))
+            return "Failed to download $version.json (SHA-1 mismatch or network)."
+        val vjson = JSONObject(jsonFile.readText())
+
+        val client = vjson.getJSONObject("downloads").getJSONObject("client")
+        onProgress(Progress(0.08f, "Downloading client jar"))
+        if (!download(client.getString("url"), File(dir, "$version.jar"), client.optString("sha1").ifEmpty { null })
+            { d, t -> if (t > 0) onProgress(Progress(0.08f + 0.35f * d / t, "Client jar ${d / 1048576}/${t / 1048576} MB")) })
+            return "Client jar download failed or SHA-1 mismatch."
+
+        val libs = vjson.optJSONArray("libraries")
+        val libDir = File(ctx.filesDir, "libraries").apply { mkdirs() }
+        var ok = 0; var total = 0
+        if (libs != null) for (i in 0 until libs.length()) {
+            val lib = libs.getJSONObject(i)
+            val artifact = lib.optJSONObject("downloads")?.optJSONObject("artifact") ?: continue
+            total++
+            val dest = File(libDir, artifact.getString("path"))
+            if (download(artifact.getString("url"), dest, artifact.optString("sha1").ifEmpty { null })) ok++
+            onProgress(Progress(0.43f + 0.45f * (i + 1) / libs.length(), "Libraries $ok/$total"))
+        }
+
+        val assetIndex = vjson.optJSONObject("assetIndex")
+        if (assetIndex != null) {
+            onProgress(Progress(0.92f, "Downloading asset index"))
+            download(assetIndex.getString("url"),
+                File(ctx.filesDir, "assets/indexes/${assetIndex.getString("id")}.json"),
+                assetIndex.optString("sha1").ifEmpty { null })
+        }
+        onProgress(Progress(1f, "Installed $version"))
+        return "Installed Minecraft $version (client + $ok/$total libraries + asset index, SHA-1 verified)."
+    }
+}

@@ -9,7 +9,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Local persistence (SharedPreferences JSON) + Mojang manifest + runtime checks. */
-class Store(ctx: Context) {
+class Store(val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("itspawan", Context.MODE_PRIVATE)
     val filesDir: File = ctx.filesDir
 
@@ -59,6 +59,8 @@ class Store(ctx: Context) {
         o.optDouble("dim", 0.55).toFloat(), o.optString("font", "Default"),
         o.optDouble("scale", 1.0).toFloat(), o.optDouble("anim", 1.0).toFloat()) }
 
+    /** Replay mic-mix toggle (needs RECORD_AUDIO, asked in Manage screen). */
+    var micMix: Boolean get() = prefs.getBoolean("mic_mix", false); set(v) = prefs.edit().putBoolean("mic_mix", v).apply()
     var onboarded: Boolean get() = prefs.getBoolean("onboarded", false); set(v) = prefs.edit().putBoolean("onboarded", v).apply()
     var bgImage: String? get() = prefs.getString("bg", null); set(v) = prefs.edit().putString("bg", v).apply()
     var log: String get() = prefs.getString("log", "") ?: ""; set(v) = prefs.edit().putString("log", v.takeLast(20000)).apply()
@@ -83,15 +85,23 @@ class Store(ctx: Context) {
     }
 
     /** Runtime health: a Java runtime folder with bin/java present. */
-    fun runtimeStatus(javaMajor: Int): String {
-        val dir = File(filesDir, "runtimes/jre$javaMajor")
-        val bin = File(dir, "bin/java")
-        return if (bin.exists()) "Ready: ${dir.absolutePath}" else "Not installed. Import a runtime archive in Settings > Runtime."
-    }
+    fun runtimeStatus(javaMajor: Int): String = RuntimeManager.status(ctx, javaMajor)
     fun launchCheck(inst: Instance): String {
         val major = if (inst.java == "Auto") JavaPicker.javaFor(inst.version) else inst.java.toIntOrNull() ?: 21
         val status = runtimeStatus(major)
         return if (status.startsWith("Ready")) "Launching ${inst.name} (${inst.version}) with Java $major, ${inst.renderer} renderer, ${inst.ramMb} MB RAM."
         else "Cannot launch yet. Java $major runtime missing. $status"
     }
+}
+
+/** Recursive size of a file/dir in bytes (call off the main thread). */
+fun dirSizeBytes(f: File): Long =
+    if (!f.exists()) 0L else if (f.isFile) f.length()
+    else f.listFiles()?.sumOf { dirSizeBytes(it) } ?: 0L
+
+fun formatBytes(b: Long): String = when {
+    b >= 1_000_000_000 -> "%.2f GB".format(b / 1e9)
+    b >= 1_000_000 -> "%.1f MB".format(b / 1e6)
+    b >= 1_000 -> "%.0f KB".format(b / 1e3)
+    else -> "$b B"
 }

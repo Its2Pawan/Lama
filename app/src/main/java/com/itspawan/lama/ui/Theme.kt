@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.itspawan.lama.R
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.itspawan.lama.core.ThemePreset
 
 // Custom Lama fonts bundled in res/font (OFL, see LICENSES.md)
@@ -35,8 +36,8 @@ fun LamaTheme(preset: ThemePreset, content: @Composable () -> Unit) {
         primary = accent, onPrimary = Color.Black,
         background = Color(preset.background), onBackground = Color.White,
         surface = Color(preset.surface), onSurface = Color.White,
-        surfaceVariant = Color(0xFF141414), onSurfaceVariant = Color(0xFFB8C4CE),
-        outline = Color(0xFF262626), primaryContainer = accent.copy(alpha = 0.18f)
+        surfaceVariant = Color(0xFF141414), onSurfaceVariant = Color(0xFFD3DEE7),
+        outline = Color(0xFF3A3A3A), primaryContainer = accent.copy(alpha = 0.18f)
     )
     MaterialTheme(colorScheme = scheme,
         typography = Typography(
@@ -44,9 +45,13 @@ fun LamaTheme(preset: ThemePreset, content: @Composable () -> Unit) {
             headlineLarge = Typography().headlineLarge.copy(fontFamily = LamaDisplay),
             headlineMedium = Typography().headlineMedium.copy(fontFamily = LamaDisplay),
             titleLarge = Typography().titleLarge.copy(fontFamily = LamaDisplay),
-            bodyLarge = Typography().bodyLarge.copy(fontFamily = fontFor(preset.font)),
-            bodyMedium = Typography().bodyMedium.copy(fontFamily = fontFor(preset.font)),
-            labelLarge = Typography().labelLarge.copy(fontFamily = fontFor(preset.font))),
+            headlineSmall = Typography().headlineSmall.copy(fontFamily = LamaDisplay),
+            titleMedium = Typography().titleMedium.copy(fontFamily = LamaDisplay),
+            bodyLarge = Typography().bodyLarge.copy(fontFamily = fontFor(preset.font), fontSize = 16.sp, lineHeight = 23.sp),
+            bodyMedium = Typography().bodyMedium.copy(fontFamily = fontFor(preset.font), fontSize = 15.sp, lineHeight = 21.sp),
+            bodySmall = Typography().bodySmall.copy(fontFamily = fontFor(preset.font), fontSize = 13.sp, lineHeight = 18.sp),
+            labelLarge = Typography().labelLarge.copy(fontFamily = fontFor(preset.font), fontSize = 15.sp),
+            labelMedium = Typography().labelMedium.copy(fontFamily = fontFor(preset.font), fontSize = 13.sp)),
         shapes = Shapes(medium = RoundedCornerShape(preset.corner.dp), large = RoundedCornerShape((preset.corner + 6).dp)),
         content = content)
 }

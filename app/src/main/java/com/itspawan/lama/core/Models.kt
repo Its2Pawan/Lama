@@ -4,7 +4,7 @@ package com.itspawan.lama.core
 object Brand {
     const val LAUNCHER_NAME = "Lama"
     const val AUTHOR = "Its2Pawan"
-    const val VERSION = "1.0.0"
+    const val VERSION = "1.1.0"
 }
 
 data class Instance(

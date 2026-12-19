@@ -1,7 +1,16 @@
 // Lama by Its2Pawan
 package com.itspawan.lama
 
+import android.Manifest
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri as AndroidUri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.itspawan.lama.core.*
 import com.itspawan.lama.ui.*
@@ -32,11 +42,11 @@ import java.io.File
 
 @Composable fun Title(t: String, sub: String = "") {
     Column { Text(t, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        if (sub.isNotEmpty()) Text(sub, color = Color(0xFF9AA7B1)); Spacer(Modifier.height(14.dp)) }
+        if (sub.isNotEmpty()) Text(sub, color = Color(0xFFC2CED8), fontSize = 14.sp, lineHeight = 19.sp); Spacer(Modifier.height(10.dp)) }
 }
 @Composable fun Panel(content: @Composable ColumnScope.() -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-        border = BorderStroke(1.dp, Color(0xFF1E1E1E))) { Column(Modifier.padding(18.dp), content = content) }
+        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) { Column(Modifier.padding(16.dp), content = content) }
 }
 
 @Composable
@@ -44,26 +54,59 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
     var versions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var filter by remember { mutableStateOf("release") }
     var query by remember { mutableStateOf("") }
+    var dlProgress by remember { mutableFloatStateOf(-1f) }
+    var dlLabel by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { versions = store.fetchVersions() } }
     Column(Modifier.fillMaxSize()) {
         Title("Instances", "Each instance has its own game directory, mods and settings.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { instances.add(Instance(name = "Instance ${instances.size + 1}")); persist() }) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(onClick = { instances.add(Instance(name = "Instance ${instances.size + 1}")); persist() },
+                Modifier.defaultMinSize(minHeight = 48.dp)) {
                 Icon(Icons.Default.Add, null); Text("New instance") }
-            OutlinedTextField(query, { query = it }, label = { Text("Search versions") }, modifier = Modifier.weight(1f))
+            OutlinedTextField(query, { query = it }, label = { Text("Search versions") },
+                modifier = Modifier.widthIn(min = 180.dp, max = 320.dp), singleLine = true)
             listOf("release", "snapshot", "old_beta", "old_alpha").forEach { f ->
                 FilterChip(filter == f, { filter = f }, label = { Text(f.replace("_", " ")) }) }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
+        val selInst = instances.getOrNull(selected)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Button(onClick = {
+                val v = selInst?.version ?: return@Button
+                scope.launch(Dispatchers.IO) {
+                    val result = VersionManager.install(ctx, v) { pr ->
+                        scope.launch(Dispatchers.Main) { dlProgress = pr.fraction; dlLabel = pr.label }
+                    }
+                    withContext(Dispatchers.Main) { dlLabel = result; dlProgress = -1f }
+                }
+            }, enabled = selInst != null && dlProgress < 0, Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp))
+                Text(if (selInst != null && VersionManager.isInstalled(ctx, selInst.version))
+                    "Re-download ${selInst.version}" else "Download ${selInst?.version ?: ""}")
+            }
+            if (selInst != null) Text(
+                if (VersionManager.isInstalled(ctx, selInst.version)) "${selInst.version} installed (SHA-1 verified)"
+                else "${selInst.version} not downloaded yet",
+                color = Color(0xFFC2CED8), fontSize = 14.sp,
+                modifier = Modifier.padding(top = 14.dp))
+        }
+        if (dlProgress >= 0f) {
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(progress = { dlProgress }, Modifier.fillMaxWidth())
+        }
+        if (dlLabel.isNotEmpty()) Text(dlLabel, color = Color(0xFFCFE8FA), fontSize = 14.sp)
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                itemsIndexed(instances) { i, inst ->
+                itemsIndexed(instances, key = { _, inst -> inst.id }) { i, inst ->
                     Panel {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(inst.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                                 Text("${inst.version} · ${inst.loader} · Java ${if (inst.java == "Auto") JavaPicker.javaFor(inst.version) else inst.java} · ${inst.ramMb} MB · ${inst.playMinutes} min played",
-                                    color = Color(0xFF9AA7B1), fontSize = 13.sp)
+                                    color = Color(0xFFC2CED8), fontSize = 14.sp)
                             }
                             IconButton(onClick = { inst.pinned = !inst.pinned; persist() }) {
                                 Icon(Icons.Default.PushPin, "Pin", tint = if (inst.pinned) MaterialTheme.colorScheme.primary else Color.Gray) }
@@ -74,23 +117,25 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                                 Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFFF5C7A)) }
                         }
                         var ram by remember(inst.id) { mutableFloatStateOf(inst.ramMb.toFloat()) }
-                        Text("RAM ${ram.toInt()} MB", fontSize = 12.sp, color = Color(0xFF9AA7B1))
+                        Text("RAM ${ram.toInt()} MB", fontSize = 12.sp, color = Color(0xFFC2CED8))
                         Slider(ram, { ram = it; inst.ramMb = it.toInt() }, valueRange = 512f..8192f, onValueChangeFinished = persist)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf("Vanilla", "Fabric", "Forge", "Quilt", "NeoForge").forEach { l ->
                                 FilterChip(inst.loader == l, { inst.loader = l; persist() }, label = { Text(l) }) }
                         }
                     }
                 }
             }
-            Panel2(Modifier.width(300.dp)) {
+            Panel2(Modifier.width(272.dp).fillMaxHeight()) {
                 Text("Versions", fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp))
                 if (versions.isEmpty()) CircularProgressIndicator()
-                LazyColumn(Modifier.height(320.dp)) {
-                    items(versions.filter { it.second == filter && it.first.contains(query, true) }.take(120)) { (v, _) ->
+                val shown by remember(versions, filter, query) { derivedStateOf {
+                    versions.filter { it.second == filter && it.first.contains(query, true) }.take(120) } }
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(shown, key = { it.first + it.second }) { (v, _) ->
                         Text(v, Modifier.fillMaxWidth().clickable {
                             instances.getOrNull(selected)?.let { it.version = v; persist() }
-                        }.padding(vertical = 7.dp), color = if (instances.getOrNull(selected)?.version == v) MaterialTheme.colorScheme.primary else Color.White)
+                        }.defaultMinSize(minHeight = 40.dp).padding(vertical = 8.dp), fontSize = 15.sp, color = if (instances.getOrNull(selected)?.version == v) MaterialTheme.colorScheme.primary else Color.White)
                     }
                 }
             }
@@ -99,7 +144,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
 }
 @Composable fun Panel2(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-        border = BorderStroke(1.dp, Color(0xFF1E1E1E))) { Column(Modifier.padding(16.dp), content = content) }
+        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) { Column(Modifier.padding(14.dp), content = content) }
 }
 
 @Composable
@@ -121,11 +166,11 @@ fun ModsScreen(inst: Instance?, persist: () -> Unit) {
                         o.getString("title") + " — " + o.optString("description").take(90) }
                     msg = "${results.size} results"
                 } catch (e: Exception) { msg = "Search failed: ${e.message}" }
-            } }) { Text("Search") }
+            } }, Modifier.defaultMinSize(minHeight = 52.dp)) { Text("Search") }
         }
-        Spacer(Modifier.height(10.dp)); Text(msg, color = Color(0xFF9AA7B1))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(results) { r -> Panel { Text(r) } }
+        Spacer(Modifier.height(10.dp)); Text(msg, color = Color(0xFFC2CED8))
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(results, key = { it }) { r -> Panel { Text(r, fontSize = 15.sp, lineHeight = 20.sp) } }
         }
     }
 }
@@ -135,26 +180,27 @@ fun ReplaysScreen(store: Store) {
     val ctx = LocalContext.current
     val dir = File(ctx.getExternalFilesDir(null), "replays")
     var files by remember { mutableStateOf<List<File>>(dir.listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()) }
+    var bufferSec by remember { mutableIntStateOf(60) }
     Column(Modifier.fillMaxSize()) {
         Title("Replays", "Instant replay buffer and Render Studio. Watermark: Made with ${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}")
         Panel {
-            Text("Replay buffer: last 60 seconds. Save from the in-game overlay or volume-key shortcut.", color = Color(0xFFB8C4CE))
+            Text("Replay buffer: last $bufferSec seconds. Save from the in-game overlay or volume-key shortcut. Mic mix: ${if (store.micMix) "on" else "off"} (Manage screen).", color = Color(0xFFD3DEE7), fontSize = 15.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(15, 30, 60, 120).forEach { s -> FilterChip(s == 60, {}, label = { Text("${s}s") }) }
+                listOf(15, 30, 60, 120).forEach { s -> FilterChip(s == bufferSec, { bufferSec = s }, label = { Text("${s}s") }) }
             }
             Text("Export presets: 720p30, 1080p60, 1440p60, vertical 9:16, square 1:1. Hardware H.264/HEVC encode, FFmpeg mux and trim when bundled.",
-                color = Color(0xFF9AA7B1), fontSize = 13.sp)
+                color = Color(0xFFC2CED8), fontSize = 14.sp)
         }
         Spacer(Modifier.height(12.dp))
-        if (files.isEmpty()) Text("No replays yet. Recordings will appear here.", color = Color(0xFF9AA7B1))
-        LazyVerticalGrid(GridCells.Adaptive(220.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        if (files.isEmpty()) Text("No replays yet. Recordings will appear here.", color = Color(0xFFC2CED8))
+        LazyVerticalGrid(GridCells.Adaptive(210.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(files, key = { it.absolutePath }) { f: File ->
                 Panel {
                     Icon(Icons.Default.Movie, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(f.name, fontWeight = FontWeight.Bold)
-                    Text("${f.length() / 1024} KB", color = Color(0xFF9AA7B1), fontSize = 12.sp)
+                    Text("${f.length() / 1024} KB", color = Color(0xFFC2CED8), fontSize = 12.sp)
                     Row {
                         IconButton(onClick = {
                             val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
@@ -175,9 +221,11 @@ fun ControlsScreen(store: Store) {
     var selected by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
     var importText by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val canvasH = (maxHeight * 0.42f).coerceIn(150.dp, 300.dp)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Title("Controls", "Drag buttons to arrange. Export and import as JSON.")
-        Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(18.dp))
+        Box(Modifier.fillMaxWidth().height(canvasH).clip(RoundedCornerShape(18.dp))
             .background(Color(0xFF070B0E)).border(1.dp, Color(0xFF1E2A33), RoundedCornerShape(18.dp))) {
             buttons.forEach { b ->
                 var x by remember(b.id) { mutableFloatStateOf(b.x) }
@@ -197,8 +245,8 @@ fun ControlsScreen(store: Store) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { store.saveControls(buttons) }) { Text("Save layout") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Button(onClick = { store.saveControls(buttons) }, Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Save layout") }
             OutlinedButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(ControlsJson.export(buttons))) }) { Text("Copy export JSON") }
             OutlinedButton(onClick = { buttons.clear(); buttons.addAll(ControlsJson.defaults()) }) { Text("Reset") }
         }
@@ -210,9 +258,10 @@ fun ControlsScreen(store: Store) {
         }
         selected?.let { id -> buttons.firstOrNull { it.id == id }?.let { b ->
             Spacer(Modifier.height(10.dp))
-            Text("${b.label} · key ${b.key} · opacity ${(b.opacity * 100).toInt()}%", color = Color(0xFF9AA7B1))
+            Text("${b.label} · key ${b.key} · opacity ${(b.opacity * 100).toInt()}%", color = Color(0xFFC2CED8))
             Slider(b.opacity, { b.opacity = it }, valueRange = 0.2f..1f)
         } }
+    }
     }
 }
 
@@ -222,13 +271,13 @@ fun AccountsScreen(accounts: MutableList<Account>, selected: Int, onSelect: (Int
     var msg by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         Title("Accounts", "Local profiles work offline. Microsoft sign-in uses the official device-code flow.")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(accounts) { i, a ->
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            itemsIndexed(accounts, key = { _, a -> a.id }) { i, a ->
                 Panel { Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center) { Text(a.username.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 22.sp) }
                     Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) { Text(a.username, fontWeight = FontWeight.Bold); Text(a.type, color = Color(0xFF9AA7B1)) }
+                    Column(Modifier.weight(1f)) { Text(a.username, fontWeight = FontWeight.Bold); Text(a.type, color = Color(0xFFC2CED8)) }
                     Button(onClick = { onSelect(i) }, enabled = i != selected) { Text(if (i == selected) "Active" else "Use") }
                     IconButton(onClick = { if (accounts.size > 1) { accounts.removeAt(i); persist() } }) {
                         Icon(Icons.Default.Delete, "Remove", tint = Color(0xFFFF5C7A)) }
@@ -236,13 +285,14 @@ fun AccountsScreen(accounts: MutableList<Account>, selected: Int, onSelect: (Int
             }
         }
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text("Local username") }, modifier = Modifier.weight(1f))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Local username") },
+                modifier = Modifier.widthIn(min = 200.dp, max = 340.dp), singleLine = true)
             Button(onClick = { if (name.isNotBlank()) { accounts.add(Account(username = name.trim())); name = ""; persist() } }) { Text("Add local") }
             OutlinedButton(onClick = { msg = "Microsoft device-code sign-in opens microsoft.com/link in your browser. Token storage uses Android Keystore. Complete sign-in there, then return here." }) {
                 Text("Microsoft sign-in") }
         }
-        if (msg.isNotEmpty()) { Spacer(Modifier.height(10.dp)); Text(msg, color = Color(0xFFB8C4CE)) }
+        if (msg.isNotEmpty()) { Spacer(Modifier.height(10.dp)); Text(msg, color = Color(0xFFD3DEE7)) }
     }
 }
 
@@ -258,10 +308,10 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
         Title("Settings", "Appearance changes apply instantly. No restart needed.")
         Panel {
             Text("Theme Studio", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BuiltInThemes.forEach { t -> FilterChip(theme.name == t.name, { onTheme(t) }, label = { Text(t.name) }) }
             }
-            Spacer(Modifier.height(12.dp)); Text("Accent", color = Color(0xFF9AA7B1))
+            Spacer(Modifier.height(12.dp)); Text("Accent", color = Color(0xFFC2CED8))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccentSwatches.forEach { c ->
                     Box(Modifier.size(38.dp).clip(CircleShape).background(Color(c))
@@ -270,18 +320,18 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text("Corner radius ${theme.corner}dp", color = Color(0xFF9AA7B1))
+            Text("Corner radius ${theme.corner}dp", color = Color(0xFFC2CED8))
             Slider(theme.corner.toFloat(), { onTheme(theme.copy(corner = it.toInt())) }, valueRange = 0f..32f)
-            Text("Background blur ${(theme.blur * 100).toInt()}% · Dim ${(theme.dim * 100).toInt()}%", color = Color(0xFF9AA7B1))
+            Text("Background blur ${(theme.blur * 100).toInt()}% · Dim ${(theme.dim * 100).toInt()}%", color = Color(0xFFC2CED8))
             Slider(theme.blur, { onTheme(theme.copy(blur = it)) }, valueRange = 0f..1f)
             Slider(theme.dim, { onTheme(theme.copy(dim = it)) }, valueRange = 0f..0.9f)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { bgPicker.launch("image/*") }) { Text("Pick background") }
                 OutlinedButton(onClick = { onBg(null) }) { Text("Clear background") }
                 OutlinedButton(onClick = { fontPicker.launch("*/*") }) { Text("Import font") }
             }
-            Spacer(Modifier.height(10.dp)); Text("Font", color = Color(0xFF9AA7B1))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(10.dp)); Text("Font", color = Color(0xFFC2CED8))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 LamaFonts.forEach { f ->
                     FilterChip(theme.font == f, { onTheme(theme.copy(font = f)) }, label = { Text(f) }) }
             }
@@ -298,18 +348,18 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
         Spacer(Modifier.height(14.dp))
         Panel {
             Text("Runtime", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            listOf(8, 17, 21).forEach { j -> Text("Java $j: ${store.runtimeStatus(j)}", color = Color(0xFFB8C4CE), fontSize = 13.sp) }
+            listOf(8, 17, 21).forEach { j -> Text("Java $j: ${store.runtimeStatus(j)}", color = Color(0xFFD3DEE7), fontSize = 13.sp) }
             Text("Import a mobile OpenJDK runtime archive into files/runtimes/jre<major>. Renderer: Auto, GL4ES-style, Zink-style, ANGLE-style per instance.",
-                color = Color(0xFF9AA7B1), fontSize = 13.sp)
+                color = Color(0xFFC2CED8), fontSize = 14.sp)
         }
         Spacer(Modifier.height(14.dp))
         Panel {
             Text("Log viewer", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text(store.log.ifEmpty { "Generated by ${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}\nNo logs yet." },
-                color = Color(0xFFB8C4CE), fontSize = 12.sp)
+                color = Color(0xFFD3DEE7), fontSize = 12.sp)
         }
         Spacer(Modifier.height(12.dp))
-        Text("${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}", color = Color(0xFF66727C), fontSize = 12.sp)
+        Text("${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}", color = Color(0xFF93A3B0), fontSize = 12.sp)
     }
 }
 
@@ -324,13 +374,15 @@ fun AboutScreen() {
             Spacer(Modifier.height(8.dp))
             Text("Version ${Brand.VERSION}. A clean-room Minecraft Java Edition launcher for Android. " +
                 "Inspired by the open-source launcher community; no code is reused from any existing launcher.",
-                color = Color(0xFFB8C4CE))
+                color = Color(0xFFD3DEE7))
         }
         Spacer(Modifier.height(14.dp))
         Panel {
             Text("Open Source Licenses", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             listOf(
-                "OpenJDK - GPLv2 with Classpath Exception",
+                "OpenJDK (mobile builds by PojavLauncherTeam/android-openjdk-build-multiarch) - GPLv2 with Classpath Exception",
+                "GL4ES renderer (PojavLauncherTeam/gl4es-114-extra) - MIT",
+                "LWJGL3 - BSD-3-Clause",
                 "FFmpeg - LGPL (source offer in LICENSES.md)",
                 "LWJGL - BSD-3-Clause",
                 "Mesa 3D - MIT",
@@ -339,12 +391,183 @@ fun AboutScreen() {
                 "Coil - Apache-2.0",
                 "Lama Pixel font - OFL 1.1 (derived from Press Start 2P)",
                 "Lama Display/Body/Mono fonts - OFL 1.1 (derived from Noto fonts)"
-            ).forEach { Text(it, color = Color(0xFFB8C4CE), modifier = Modifier.padding(vertical = 4.dp)) }
+            ).forEach { Text(it, color = Color(0xFFD3DEE7), modifier = Modifier.padding(vertical = 4.dp)) }
             Text("Minecraft is a trademark of Mojang AB. This launcher is not affiliated with Mojang or Microsoft. " +
                 "You need a legitimate Minecraft Java Edition account to play online.",
-                color = Color(0xFF9AA7B1), fontSize = 13.sp)
+                color = Color(0xFFC2CED8), fontSize = 14.sp)
         }
         Spacer(Modifier.height(12.dp))
-        Text("Crafted by ${Brand.AUTHOR}", color = Color(0xFF66727C))
+        Text("Crafted by ${Brand.AUTHOR}", color = Color(0xFF93A3B0))
+    }
+}
+
+// ---------------- Manage: memory, storage, permissions ----------------
+// Lama by Its2Pawan. Every number here is read live from the device;
+// nothing is sample data.
+@Composable
+fun ManageScreen(store: Store, instances: MutableList<Instance>, selected: Int, persist: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var refresh by remember { mutableIntStateOf(0) }
+    var sizes by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var msg by remember { mutableStateOf("") }
+    var micMix by remember { mutableStateOf(store.micMix) }
+
+    val am = remember { ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager }
+    val memInfo = remember(refresh) { ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) } }
+    val totalRamMb = (memInfo.totalMem / (1024 * 1024)).toInt()
+    val availRamMb = (memInfo.availMem / (1024 * 1024)).toInt()
+    // Safe game RAM cap: at most 60% of device RAM, rounded to 256MB steps.
+    val safeMaxMb = remember(totalRamMb) {
+        ((totalRamMb * 0.6f).toInt() / 256 * 256).coerceIn(1024, 8192)
+    }
+    val inst = instances.getOrNull(selected)
+
+    fun granted(perm: String) =
+        ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED
+    var micGranted by remember { mutableStateOf(granted(Manifest.permission.RECORD_AUDIO)) }
+    var notifGranted by remember {
+        mutableStateOf(Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS))
+    }
+    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(ctx)) }
+    var batteryFree by remember {
+        mutableStateOf((ctx.getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .isIgnoringBatteryOptimizations(ctx.packageName))
+    }
+    val micLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()) { micGranted = it; refresh++ }
+    val notifLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()) { notifGranted = it; refresh++ }
+
+    LaunchedEffect(refresh, instances.size) {
+        sizes = withContext(Dispatchers.IO) {
+            val m = mutableMapOf<String, Long>()
+            m["cache"] = dirSizeBytes(ctx.cacheDir)
+            m["files"] = dirSizeBytes(ctx.filesDir)
+            m["replays"] = dirSizeBytes(File(ctx.getExternalFilesDir(null), "replays"))
+            instances.forEach { m["inst:" + it.id] =
+                dirSizeBytes(File(ctx.filesDir, "instances/" + it.id)) }
+            m
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Title("Manage", "Memory, storage and permissions for ${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}.")
+
+        Panel {
+            Text("Memory", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Device RAM ${formatBytes(memInfo.totalMem)} · free now ${formatBytes(memInfo.availMem)}",
+                color = Color(0xFFD3DEE7), fontSize = 15.sp)
+            Text("Safe game RAM maximum on this device: $safeMaxMb MB (60% of device RAM).",
+                color = Color(0xFFC2CED8), fontSize = 14.sp)
+            if (inst != null) {
+                var ram by remember(inst.id, safeMaxMb) {
+                    mutableFloatStateOf(inst.ramMb.coerceAtMost(safeMaxMb).toFloat())
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("${inst.name} RAM: ${ram.toInt()} MB", fontSize = 15.sp)
+                Slider(ram, { ram = it }, valueRange = 512f..safeMaxMb.toFloat(),
+                    steps = ((safeMaxMb - 512) / 256 - 1).coerceAtLeast(0),
+                    onValueChangeFinished = { inst.ramMb = ram.toInt(); persist()
+                        msg = "${inst.name} RAM set to ${ram.toInt()} MB." })
+            } else Text("No instance selected.", color = Color(0xFFC2CED8))
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Panel {
+            Text("Storage", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("App files ${formatBytes(sizes["files"] ?: 0)} · cache ${formatBytes(sizes["cache"] ?: 0)} · replays ${formatBytes(sizes["replays"] ?: 0)}",
+                color = Color(0xFFD3DEE7), fontSize = 15.sp)
+            instances.forEach { i ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Text(i.name, Modifier.weight(1f), fontSize = 15.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                    Text(formatBytes(sizes["inst:" + i.id] ?: 0), color = Color(0xFFC2CED8), fontSize = 14.sp)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                        withContext(Dispatchers.Main) { msg = "Cache cleared."; refresh++ }
+                    }
+                }, Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Clear cache") }
+                OutlinedButton(onClick = { store.log = ""; msg = "Logs cleared." },
+                    Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Clear logs") }
+                OutlinedButton(onClick = { refresh++ },
+                    Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Refresh sizes") }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Panel {
+            Text("Permissions", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Spacer(Modifier.height(6.dp))
+            PermissionRow("Microphone", micGranted,
+                "Only for replay mic mix (your voice over clips). Never used otherwise.") {
+                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Replay mic mix", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (micGranted) "Mix microphone audio into replay recordings."
+                         else "Grant microphone permission first, then turn this on.",
+                        color = Color(0xFFC2CED8), fontSize = 14.sp)
+                }
+                Switch(checked = micMix && micGranted, enabled = micGranted,
+                    onCheckedChange = { micMix = it; store.micMix = it
+                        msg = if (it) "Mic mix on for replays." else "Mic mix off." })
+            }
+            PermissionRow("Notifications", notifGranted,
+                "Download progress, replay render progress and recording status.") {
+                if (Build.VERSION.SDK_INT >= 33)
+                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            PermissionRow("Overlay (floating replay button)", overlayGranted,
+                "Shows the floating Save Replay button over the game. Optional.") {
+                runCatching {
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        AndroidUri.parse("package:" + ctx.packageName)))
+                }
+                overlayGranted = Settings.canDrawOverlays(ctx)
+            }
+            PermissionRow("Battery optimization exemption", batteryFree,
+                "Keeps downloads and replay renders running in the background. Optional.") {
+                runCatching {
+                    ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        AndroidUri.parse("package:" + ctx.packageName)))
+                }
+                batteryFree = (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                    .isIgnoringBatteryOptimizations(ctx.packageName)
+            }
+            Text("After returning from system settings, tap Refresh sizes above to re-check status.",
+                color = Color(0xFFC2CED8), fontSize = 13.sp)
+        }
+        if (msg.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(msg, color = Color(0xFFCFE8FA), fontSize = 15.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}", color = Color(0xFF93A3B0), fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun PermissionRow(name: String, granted: Boolean, why: String, onAsk: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (granted) Icons.Default.CheckCircle else Icons.Default.Info, name,
+            tint = if (granted) Color(0xFF44BD32) else Color(0xFFFFB020))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name + if (granted) " — allowed" else " — not allowed",
+                fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(why, color = Color(0xFFC2CED8), fontSize = 14.sp, lineHeight = 19.sp)
+        }
+        if (!granted) Button(onClick = onAsk, Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Allow") }
     }
 }

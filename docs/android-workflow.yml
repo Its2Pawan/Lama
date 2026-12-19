@@ -1,0 +1,57 @@
+# Lama by Its2Pawan - build APK with prepacked runtime (Pojav-style)
+name: Android APK
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      require_prepack:
+        description: "Fail build if runtime URLs are not set"
+        type: boolean
+        default: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # Set these as repo Variables (Settings > Secrets and variables >
+      # Actions > Variables) to prepack OpenJDK/GL4ES/LWJGL into the APK.
+      # See scripts/fetch-runtime.sh for where to get the archives.
+      LAMA_JRE8_URL: ${{ vars.LAMA_JRE8_URL }}
+      LAMA_JRE17_URL: ${{ vars.LAMA_JRE17_URL }}
+      LAMA_JRE21_URL: ${{ vars.LAMA_JRE21_URL }}
+      LAMA_GL4ES_URL: ${{ vars.LAMA_GL4ES_URL }}
+      LAMA_LWJGL_URL: ${{ vars.LAMA_LWJGL_URL }}
+      LAMA_JRE8_SHA256: ${{ vars.LAMA_JRE8_SHA256 }}
+      LAMA_JRE17_SHA256: ${{ vars.LAMA_JRE17_SHA256 }}
+      LAMA_JRE21_SHA256: ${{ vars.LAMA_JRE21_SHA256 }}
+      REQUIRE_PREPACK: ${{ inputs.require_prepack && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepack runtime (OpenJDK, GL4ES, LWJGL)
+        run: bash scripts/fetch-runtime.sh
+      - name: Build debug and release APK
+        run: gradle :app:assembleDebug :app:assembleRelease --no-daemon
+      - name: APK size report
+        run: |
+          ls -lh app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk
+          cat app/src/main/assets/components/components.json >> $GITHUB_STEP_SUMMARY
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lama-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+      - name: Upload release APK (unsigned)
+        uses: actions/upload-artifact@v4
+        with:
+          name: lama-release-apk
+          path: app/build/outputs/apk/release/*.apk
+      - name: Summary
+        run: echo "Lama by Its2Pawan - APK build finished" >> $GITHUB_STEP_SUMMARY

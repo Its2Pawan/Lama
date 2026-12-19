@@ -85,3 +85,19 @@ Lama by Its2Pawan. See CREDITS.md and LICENSES.md.
 Minecraft is a trademark of Mojang AB; not affiliated with Mojang or
 Microsoft. A legitimate Minecraft Java Edition account is required for
 online play.
+
+## Prepacked runtime (Pojav-style, 150MB+ APK)
+Lama prepacks mobile OpenJDK 8/17/21, the GL4ES renderer and LWJGL into the
+APK at build time, like PojavLauncher does - that is why Pojav APKs are
+150-220MB while a UI-only build is ~4MB.
+
+1. Get the upstream archives (see `scripts/fetch-runtime.sh` header for links).
+2. In GitHub repo Settings > Secrets and variables > Actions > Variables, set
+   `LAMA_JRE8_URL`, `LAMA_JRE17_URL`, `LAMA_JRE21_URL`, `LAMA_GL4ES_URL`,
+   `LAMA_LWJGL_URL` (optional `*_SHA256` checks).
+3. Push - the Android APK workflow downloads, verifies and packs them into
+   `assets/components/` + `jniLibs/`. On first run, Settings > Runtime >
+   Extract unpacks the JRE. Run the workflow manually with
+   "require_prepack" to fail loudly if URLs are missing.
+4. Minecraft versions themselves download in-app (Instances > Download)
+   from Mojang with progress, resume and SHA-1 verification.
