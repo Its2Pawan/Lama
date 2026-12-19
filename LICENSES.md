@@ -1,0 +1,20 @@
+# Licenses
+
+Lama by Its2Pawan
+
+- OpenJDK: GPLv2 with Classpath Exception. Source: https://openjdk.org
+- FFmpeg: LGPL build only (no GPL components). Source offer: corresponding
+  source is available from https://ffmpeg.org and from the author on request
+  for the exact bundled build.
+- LWJGL: BSD-3-Clause. Mesa 3D: MIT.
+- Jetpack Compose, AndroidX, Kotlin, Coil: Apache-2.0.
+- Lama application code: Copyright Its2Pawan.
+
+- Fonts (all SIL Open Font License 1.1, renamed as OFL requires for
+  modified versions; original copyright notices kept in font metadata):
+  - Lama Pixel: derived from Press Start 2P (Copyright 2012 The Press
+    Start 2P Project Authors), OFL 1.1.
+  - Lama Display, Lama Body, Lama Mono: derived from Noto Sans Display,
+    Noto Sans and Noto Sans Mono (Copyright Google / Noto Project
+    Authors), OFL 1.1. Full OFL text: https://openfontlicense.org
+- Lama logo: artwork provided by Its2Pawan.

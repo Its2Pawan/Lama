@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lama by Its2Pawan -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font android:fontStyle="normal" android:fontWeight="400" android:font="@font/lama_body"/>
+    <font android:fontStyle="normal" android:fontWeight="700" android:font="@font/lama_body_bold"/>
+</font-family>

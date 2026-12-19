@@ -1,0 +1,62 @@
+// Lama by Its2Pawan
+package com.itspawan.lama.ui
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.itspawan.lama.R
+import androidx.compose.ui.unit.dp
+import com.itspawan.lama.core.ThemePreset
+
+// Custom Lama fonts bundled in res/font (OFL, see LICENSES.md)
+val LamaPixel = FontFamily(Font(R.font.lama_pixel))
+val LamaDisplay = FontFamily(Font(R.font.lama_display, FontWeight.Black))
+val LamaBody = FontFamily(Font(R.font.lama_body), Font(R.font.lama_body_bold, FontWeight.Bold))
+val LamaMono = FontFamily(Font(R.font.lama_mono, FontWeight.Bold))
+
+fun fontFor(name: String): FontFamily = when (name) {
+    "Lama Pixel" -> LamaPixel
+    "Lama Display" -> LamaDisplay
+    "Lama Mono", "Mono" -> LamaMono
+    "Serif" -> FontFamily.Serif
+    else -> LamaBody
+}
+
+val LamaFonts = listOf("Lama Body", "Lama Display", "Lama Pixel", "Lama Mono", "Serif")
+
+@Composable
+fun LamaTheme(preset: ThemePreset, content: @Composable () -> Unit) {
+    val accent = Color(preset.accent)
+    val scheme = darkColorScheme(
+        primary = accent, onPrimary = Color.Black,
+        background = Color(preset.background), onBackground = Color.White,
+        surface = Color(preset.surface), onSurface = Color.White,
+        surfaceVariant = Color(0xFF141414), onSurfaceVariant = Color(0xFFB8C4CE),
+        outline = Color(0xFF262626), primaryContainer = accent.copy(alpha = 0.18f)
+    )
+    MaterialTheme(colorScheme = scheme,
+        typography = Typography(
+            displayLarge = Typography().displayLarge.copy(fontFamily = LamaDisplay),
+            headlineLarge = Typography().headlineLarge.copy(fontFamily = LamaDisplay),
+            headlineMedium = Typography().headlineMedium.copy(fontFamily = LamaDisplay),
+            titleLarge = Typography().titleLarge.copy(fontFamily = LamaDisplay),
+            bodyLarge = Typography().bodyLarge.copy(fontFamily = fontFor(preset.font)),
+            bodyMedium = Typography().bodyMedium.copy(fontFamily = fontFor(preset.font)),
+            labelLarge = Typography().labelLarge.copy(fontFamily = fontFor(preset.font))),
+        shapes = Shapes(medium = RoundedCornerShape(preset.corner.dp), large = RoundedCornerShape((preset.corner + 6).dp)),
+        content = content)
+}
+
+val AccentSwatches = listOf(0xFF9B30FF, 0xFF2E9BE6, 0xFF44BD32, 0xFFFFB020, 0xFFFF5C7A, 0xFF9B7BFF, 0xFFFFFFFF, 0xFF00D6C9)
+val BuiltInThemes = listOf(
+    ThemePreset("Lama Violet", 0xFF9B30FF),
+    ThemePreset("Midnight Sky", 0xFF2E9BE6),
+    ThemePreset("Emerald Night", 0xFF44BD32),
+    ThemePreset("Amber Forge", 0xFFFFB020),
+    ThemePreset("Rose Void", 0xFFFF5C7A),
+    ThemePreset("Violet Deep", 0xFF9B7BFF)
+)

@@ -1,0 +1,18 @@
+name: Bug report
+description: Report a Lama bug
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: "What happened?", description: "Steps, expected vs actual"}
+    validations: {required: true}
+  - type: input
+    id: device
+    attributes: {label: "Device and Android version", placeholder: "Phone model, Android 14"}
+  - type: input
+    id: version
+    attributes: {label: "Lama version and Minecraft version"}
+  - type: textarea
+    id: log
+    attributes: {label: "Log", description: "Paste log from Settings > Log viewer if available"}

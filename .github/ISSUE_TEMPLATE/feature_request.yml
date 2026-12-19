@@ -1,0 +1,12 @@
+name: Feature request
+description: Suggest a Lama feature
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: "What do you want?"}
+    validations: {required: true}
+  - type: textarea
+    id: why
+    attributes: {label: "Why is it useful?"}

@@ -1,0 +1,97 @@
+// Lama by Its2Pawan
+package com.itspawan.lama.core
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Local persistence (SharedPreferences JSON) + Mojang manifest + runtime checks. */
+class Store(ctx: Context) {
+    private val prefs = ctx.getSharedPreferences("itspawan", Context.MODE_PRIVATE)
+    val filesDir: File = ctx.filesDir
+
+    fun saveInstances(list: List<Instance>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().apply {
+            put("id", it.id); put("name", it.name); put("version", it.version); put("java", it.java)
+            put("renderer", it.renderer); put("ram", it.ramMb); put("args", it.jvmArgs)
+            put("scale", it.resolutionScale); put("pinned", it.pinned); put("play", it.playMinutes); put("loader", it.loader)
+        }) }
+        prefs.edit().putString("instances", arr.toString()).apply()
+    }
+    fun loadInstances(): MutableList<Instance> {
+        val raw = prefs.getString("instances", null) ?: return mutableListOf(Instance())
+        val arr = JSONArray(raw); val out = mutableListOf<Instance>()
+        for (i in 0 until arr.length()) { val o = arr.getJSONObject(i)
+            out += Instance(o.optString("id"), o.optString("name"), o.optString("version"), o.optString("java", "Auto"),
+                o.optString("renderer", "Auto"), o.optInt("ram", 2048), o.optString("args"), o.optInt("scale", 100),
+                o.optBoolean("pinned"), o.optLong("play"), o.optString("loader", "Vanilla")) }
+        return out.ifEmpty { mutableListOf(Instance()) }
+    }
+    fun saveAccounts(list: List<Account>) {
+        val arr = JSONArray(); list.forEach { arr.put(JSONObject().apply { put("id", it.id); put("u", it.username); put("t", it.type) }) }
+        prefs.edit().putString("accounts", arr.toString()).apply()
+    }
+    fun loadAccounts(): MutableList<Account> {
+        val raw = prefs.getString("accounts", null) ?: return mutableListOf(Account(username = "Its2Pawan"))
+        val arr = JSONArray(raw); val out = mutableListOf<Account>()
+        for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); out += Account(o.optString("id"), o.optString("u"), o.optString("t", "Local")) }
+        return out.ifEmpty { mutableListOf(Account(username = "Its2Pawan")) }
+    }
+    fun saveControls(list: List<ControlButton>) = prefs.edit().putString("controls", ControlsJson.export(list)).apply()
+    fun loadControls(): MutableList<ControlButton> =
+        prefs.getString("controls", null)?.let { ControlsJson.import(it).toMutableList() }?.ifEmpty { null }
+            ?: ControlsJson.defaults().toMutableList()
+
+    fun saveTheme(t: ThemePreset) = prefs.edit().putString("theme", themeToJson(t)).apply()
+    fun loadTheme(): ThemePreset = prefs.getString("theme", null)?.let { themeFromJson(it) } ?: ThemePreset()
+    fun themeToJson(t: ThemePreset) = JSONObject().apply {
+        put("name", t.name); put("accent", t.accent); put("bg", t.background); put("surface", t.surface)
+        put("corner", t.corner); put("blur", t.blur.toDouble()); put("dim", t.dim.toDouble())
+        put("font", t.font); put("scale", t.uiScale.toDouble()); put("anim", t.animSpeed.toDouble())
+    }.toString()
+    fun themeFromJson(s: String): ThemePreset { val o = JSONObject(s); return ThemePreset(
+        o.optString("name", "Midnight Sky"), o.optLong("accent", 0xFF2E9BE6), o.optLong("bg", 0xFF000000),
+        o.optLong("surface", 0xFF0B0B0B), o.optInt("corner", 18), o.optDouble("blur", 0.4).toFloat(),
+        o.optDouble("dim", 0.55).toFloat(), o.optString("font", "Default"),
+        o.optDouble("scale", 1.0).toFloat(), o.optDouble("anim", 1.0).toFloat()) }
+
+    var onboarded: Boolean get() = prefs.getBoolean("onboarded", false); set(v) = prefs.edit().putBoolean("onboarded", v).apply()
+    var bgImage: String? get() = prefs.getString("bg", null); set(v) = prefs.edit().putString("bg", v).apply()
+    var log: String get() = prefs.getString("log", "") ?: ""; set(v) = prefs.edit().putString("log", v.takeLast(20000)).apply()
+
+    /** Fetch Mojang version manifest with disk cache + offline fallback. */
+    fun fetchVersions(): List<Pair<String, String>> {
+        val cache = File(filesDir, "version_manifest.json")
+        return try {
+            val conn = URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").openConnection() as HttpURLConnection
+            conn.connectTimeout = 8000; conn.readTimeout = 8000
+            val text = conn.inputStream.bufferedReader().readText()
+            cache.writeText(text); parseVersions(text)
+        } catch (e: Exception) {
+            if (cache.exists()) parseVersions(cache.readText())
+            else listOf("1.21.4" to "release", "1.20.1" to "release", "1.16.5" to "release", "1.12.2" to "release", "1.8.9" to "release")
+        }
+    }
+    private fun parseVersions(text: String): List<Pair<String, String>> {
+        val arr = JSONObject(text).getJSONArray("versions"); val out = mutableListOf<Pair<String, String>>()
+        for (i in 0 until minOf(arr.length(), 400)) { val o = arr.getJSONObject(i); out += o.getString("id") to o.getString("type") }
+        return out
+    }
+
+    /** Runtime health: a Java runtime folder with bin/java present. */
+    fun runtimeStatus(javaMajor: Int): String {
+        val dir = File(filesDir, "runtimes/jre$javaMajor")
+        val bin = File(dir, "bin/java")
+        return if (bin.exists()) "Ready: ${dir.absolutePath}" else "Not installed. Import a runtime archive in Settings > Runtime."
+    }
+    fun launchCheck(inst: Instance): String {
+        val major = if (inst.java == "Auto") JavaPicker.javaFor(inst.version) else inst.java.toIntOrNull() ?: 21
+        val status = runtimeStatus(major)
+        return if (status.startsWith("Ready")) "Launching ${inst.name} (${inst.version}) with Java $major, ${inst.renderer} renderer, ${inst.ramMb} MB RAM."
+        else "Cannot launch yet. Java $major runtime missing. $status"
+    }
+}
