@@ -101,3 +101,6 @@ APK at build time, like PojavLauncher does - that is why Pojav APKs are
    "require_prepack" to fail loudly if URLs are missing.
 4. Minecraft versions themselves download in-app (Instances > Download)
    from Mojang with progress, resume and SHA-1 verification.
+
+## Prepacked runtime (Pojav-style)
+APK build prepacks OpenJDK 8 (26MB) + 17 (25MB) + 21 (27MB) arm64 from AngelAuraMC public releases by default (scripts/fetch-runtime.sh), so release APK grows from ~3.8MB to roughly 80-90MB. GL4ES/LWJGL have no verified stable prebuilt URL yet - set LAMA_GL4ES_URL/LAMA_LWJGL_URL variables. Workflow: copy docs/android-workflow.yml to .github/workflows/android.yml.

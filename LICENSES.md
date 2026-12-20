@@ -26,3 +26,7 @@ Lama by Its2Pawan
 - LWJGL3 (BSD-3-Clause), Mesa 3D (MIT).
 - Minecraft version files are downloaded at runtime from Mojang's official
   piston-meta servers and SHA-1 verified; they are not redistributed in the APK.
+
+## Prepacked runtime
+- OpenJDK 8/17/21 mobile builds: AngelAuraMC/angelauramc-openjdk-build releases (GPLv2 + Classpath Exception), downloaded at build time by scripts/fetch-runtime.sh and packed into APK assets. No PojavLauncher/Amethyst launcher code is copied.
+- GL4ES (MIT, PojavLauncherTeam/gl4es-114-extra) and LWJGL3 (BSD-3): no stable public prebuilt release URL verified; configurable via LAMA_GL4ES_URL / LAMA_LWJGL_URL repo variables.

@@ -71,9 +71,15 @@ pack_jre() { # major url sha
   echo "Lama prepack: packed $ASSETS/jre$major-arm64.zip ($(du -h "$ASSETS/jre$major-arm64.zip" | cut -f1))"
 }
 
-pack_jre 8  "${LAMA_JRE8_URL:-}"  "${LAMA_JRE8_SHA256:-}"
-pack_jre 17 "${LAMA_JRE17_URL:-}" "${LAMA_JRE17_SHA256:-}"
-pack_jre 21 "${LAMA_JRE21_URL:-}" "${LAMA_JRE21_SHA256:-}"
+# Verified public defaults (2026-12-20, curl -I 200): AngelAuraMC
+# angelauramc-openjdk-build releases, OpenJDK GPLv2+Classpath Exception.
+# Override any of them with repo variables / env vars.
+DEF_JRE8="https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre8/jre8-android-arm64.tar.xz"
+DEF_JRE17="https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre17/jre17-android-arm64.tar.xz"
+DEF_JRE21="https://github.com/AngelAuraMC/angelauramc-openjdk-build/releases/download/download_jre21/jre21-android-arm64.tar.xz"
+pack_jre 8  "${LAMA_JRE8_URL:-$DEF_JRE8}"  "${LAMA_JRE8_SHA256:-}"
+pack_jre 17 "${LAMA_JRE17_URL:-$DEF_JRE17}" "${LAMA_JRE17_SHA256:-}"
+pack_jre 21 "${LAMA_JRE21_URL:-$DEF_JRE21}" "${LAMA_JRE21_SHA256:-}"
 
 if fetch "gl4es" "${LAMA_GL4ES_URL:-}" "${LAMA_GL4ES_SHA256:-}"; then
   case "${LAMA_GL4ES_URL}" in
