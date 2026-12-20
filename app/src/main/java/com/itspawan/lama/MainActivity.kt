@@ -391,7 +391,7 @@ fun BottomNav(current: Screen, onPick: (Screen) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Screen.entries.forEach { s ->
             val active = s == current
-            Column(Modifier.width(64.dp).defaultMinSize(minHeight = 52.dp)
+            Column(Modifier.width(60.dp).defaultMinSize(minHeight = 52.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                 .clickable { onPick(s) }
@@ -501,14 +501,15 @@ fun PlayScreen(store: Store, instances: List<Instance>, selected: Int,
                     lineHeight = if (compact) 34.sp else 40.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis)
-                Text("Minecraft Java Edition, anywhere.", color = Color(0xFFC2CED8), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Minecraft Java Edition, anywhere.", color = Color(0xFFC2CED8), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2)
             }
         }
         Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
             border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
-            Row(Modifier.padding(if (compact) 16.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(if (compact) 52.dp else 72.dp).clip(RoundedCornerShape(18.dp))
+            Column(Modifier.padding(18.dp)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Landscape, null, Modifier.size(34.dp),
@@ -520,16 +521,19 @@ fun PlayScreen(store: Store, instances: List<Instance>, selected: Int,
                         fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Version ${inst?.version ?: "-"}  ·  ${inst?.loader ?: ""}  ·  Java " +
                         "${inst?.let { if (it.java == "Auto") JavaPicker.javaFor(it.version) else it.java } ?: "-"}  ·  ${inst?.ramMb ?: 0} MB",
-                        color = Color(0xFFC2CED8), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = Color(0xFFC2CED8), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2)
                     Text("Account: ${account?.username ?: "None"} (${account?.type ?: ""})",
-                        color = Color(0xFFC2CED8), fontSize = 14.sp)
+                        color = Color(0xFFC2CED8), fontSize = 14.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, softWrap = false)
                 }
-                Spacer(Modifier.width(12.dp))
-                Button(onClick = onPlay, enabled = !preparing,
-                    modifier = Modifier.defaultMinSize(minWidth = if (compact) 128.dp else 156.dp, minHeight = 56.dp),
+              }
+              Spacer(Modifier.height(16.dp))
+              Button(onClick = onPlay, enabled = !preparing,
+                    modifier = Modifier.fillMaxWidth().height(60.dp),
                     shape = RoundedCornerShape(18.dp)) {
                     Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp))
-                    Text(if (preparing) "PREPARING" else "PLAY", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (preparing) "PREPARING..." else "PLAY", fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
         }

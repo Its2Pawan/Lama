@@ -214,7 +214,7 @@ fun GameSettingsPanel(inst: Instance?, persist: () -> Unit) {
         var scale by remember(inst.id) { mutableFloatStateOf(inst.resolutionScale.toFloat()) }
         Text("Resolution scale ${scale.toInt()}% (lower = more FPS)", fontSize = 14.sp)
         Slider(scale, { scale = it }, valueRange = 25f..100f,
-            onValueChangeFinished = { inst.resolutionScale = scale.toInt(); persist() })
+            onValueChangeFinished = { inst.resolutionScale = scale.toInt(); persist() }, modifier = Modifier.fillMaxWidth().height(36.dp))
         Text("JVM arguments", color = Color(0xFFC2CED8), fontSize = 14.sp)
         var args by remember(inst.id) { mutableStateOf(inst.jvmArgs) }
         OutlinedTextField(args, { args = it }, modifier = Modifier.fillMaxWidth(), singleLine = false)

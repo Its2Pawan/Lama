@@ -210,10 +210,10 @@ fun ControlsScreen(store: Store, instances: MutableList<Instance>, persist: () -
                 }
                 Text("Opacity ${(b.opacity * 100).toInt()}%", color = Color(0xFFC2CED8), fontSize = 13.sp)
                 var op by remember(b.id) { mutableFloatStateOf(b.opacity) }
-                Slider(op, { op = it; b.opacity = it }, valueRange = 0.1f..1f, onValueChangeFinished = { save() })
+                Slider(op, { op = it; b.opacity = it }, valueRange = 0.1f..1f, onValueChangeFinished = { save() }, modifier = Modifier.fillMaxWidth().height(36.dp))
                 Text("Size ${b.size.toInt()}", color = Color(0xFFC2CED8), fontSize = 13.sp)
                 var sz by remember(b.id) { mutableFloatStateOf(b.size) }
-                Slider(sz, { sz = it; b.size = it }, valueRange = 36f..360f, onValueChangeFinished = { save() })
+                Slider(sz, { sz = it; b.size = it }, valueRange = 36f..360f, onValueChangeFinished = { save() }, modifier = Modifier.fillMaxWidth().height(36.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { save() }) { Text("Save") }
                     OutlinedButton(onClick = {
@@ -236,13 +236,13 @@ fun ControlsScreen(store: Store, instances: MutableList<Instance>, persist: () -
             Spacer(Modifier.height(6.dp))
             Text("Sensitivity ${"%.2f".format(profile.sensitivity)}x", color = Color(0xFFC2CED8), fontSize = 13.sp)
             var sens by remember(profile.id) { mutableFloatStateOf(profile.sensitivity) }
-            Slider(sens, { sens = it; profile.sensitivity = it }, valueRange = 0.2f..3f, onValueChangeFinished = { save() })
+            Slider(sens, { sens = it; profile.sensitivity = it }, valueRange = 0.2f..3f, onValueChangeFinished = { save() }, modifier = Modifier.fillMaxWidth().height(36.dp))
             Text("Joystick deadzone ${(profile.deadzone * 100).toInt()}%", color = Color(0xFFC2CED8), fontSize = 13.sp)
             var dz by remember(profile.id) { mutableFloatStateOf(profile.deadzone) }
-            Slider(dz, { dz = it; profile.deadzone = it }, valueRange = 0f..0.5f, onValueChangeFinished = { save() })
+            Slider(dz, { dz = it; profile.deadzone = it }, valueRange = 0f..0.5f, onValueChangeFinished = { save() }, modifier = Modifier.fillMaxWidth().height(36.dp))
             Text("Camera smoothing ${(profile.cameraSmoothing * 100).toInt()}%", color = Color(0xFFC2CED8), fontSize = 13.sp)
             var sm by remember(profile.id) { mutableFloatStateOf(profile.cameraSmoothing) }
-            Slider(sm, { sm = it; profile.cameraSmoothing = it }, valueRange = 0f..1f, onValueChangeFinished = { save() })
+            Slider(sm, { sm = it; profile.cameraSmoothing = it }, valueRange = 0f..1f, onValueChangeFinished = { save() }, modifier = Modifier.fillMaxWidth().height(36.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Invert Y", color = Color(0xFFC2CED8))
@@ -332,10 +332,13 @@ private fun ControlCanvas(profile: ControlProfile, testMode: Boolean, snap: Bool
     val haptics = LocalHapticFeedback.current
     val pressed = remember { mutableStateListOf<String>() }
     var hotbarSlot by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(18.dp))
+    // Canvas coordinates are 1000x500 (landscape game). Scale to the
+    // portrait width so nothing is cut off on the right.
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(18.dp))
         .background(Color(0xFF070B0E)).border(1.dp, Color(0xFF1E2A33), RoundedCornerShape(18.dp))) {
+        val scale = maxWidth.value / 1000f
         if (snap && !testMode) Canvas(Modifier.fillMaxSize()) {
-            val step = 20.dp.toPx()
+            val step = (20f * scale).dp.toPx()
             var gx = step; while (gx < size.width) {
                 drawLine(Color(0xFF14202A), Offset(gx, 0f), Offset(gx, size.height), 1f); gx += step }
             var gy = step; while (gy < size.height) {
@@ -348,12 +351,12 @@ private fun ControlCanvas(profile: ControlProfile, testMode: Boolean, snap: Bool
             var y by remember(b.id, profile.id) { mutableFloatStateOf(b.y) }
             var knobX by remember(b.id) { mutableFloatStateOf(0f) }
             var knobY by remember(b.id) { mutableFloatStateOf(0f) }
-            val bw = when (b.type) { "hotbar", "mousepad" -> b.size; else -> b.size / 2 }
-            val bh = when (b.type) { "hotbar" -> 36f; "mousepad" -> b.size * 0.55f; "scroll" -> b.size; else -> b.size / 2 }
+            val bw = (when (b.type) { "hotbar", "mousepad" -> b.size * 2; else -> b.size }) * scale
+            val bh = (when (b.type) { "hotbar" -> 72f; "mousepad" -> b.size * 1.1f; "scroll" -> b.size * 2; else -> b.size }) * scale
             val isPressed = pressed.contains(b.id)
             val shape = if (b.shape == "square" || b.type == "hotbar" || b.type == "mousepad")
                 RoundedCornerShape(10.dp) else CircleShape
-            Box(Modifier.offset((x / 2).dp, (y / 2).dp).size(bw.dp, bh.dp)
+            Box(Modifier.offset((x * scale).dp, (y * scale).dp).size(bw.dp, bh.dp)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.primary.copy(
                     alpha = if (isPressed) 1f else b.opacity))
@@ -363,8 +366,8 @@ private fun ControlCanvas(profile: ControlProfile, testMode: Boolean, snap: Bool
                     if (!testMode) detectDragGestures(
                         onDragStart = { onDragStart(); onSelect(b.id) },
                         onDragEnd = { onChanged() }) { _, drag ->
-                        var nx = (x + drag.x / density * 2).coerceIn(0f, 1500f)
-                        var ny = (y + drag.y / density * 2).coerceIn(0f, 560f)
+                        var nx = (x + drag.x / density / scale).coerceIn(0f, 1000f)
+                        var ny = (y + drag.y / density / scale).coerceIn(0f, 500f)
                         if (snap) { nx = (nx / 20f).roundToInt() * 20f; ny = (ny / 20f).roundToInt() * 20f }
                         x = nx; y = ny; b.x = nx; b.y = ny
                     } else if (b.type == "joystick" || b.type == "mousepad" || b.type == "dpad" || b.type == "scroll") {
@@ -401,7 +404,7 @@ private fun ControlCanvas(profile: ControlProfile, testMode: Boolean, snap: Bool
                 when (b.type) {
                     "hotbar" -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         repeat(9) { i ->
-                            Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
+                            Box(Modifier.size((bw / 9.5f).coerceIn(14f, 28f).dp).clip(RoundedCornerShape(6.dp))
                                 .background(if (testMode && hotbarSlot == i) Color.White else Color.Black.copy(alpha = 0.35f))
                                 .clickable(enabled = testMode) {
                                     hotbarSlot = i; onTest("Hotbar slot ${i + 1} selected (key ${i + 1})") },

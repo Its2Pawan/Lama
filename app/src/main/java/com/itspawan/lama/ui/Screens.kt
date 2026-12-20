@@ -138,7 +138,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                         }
                         var ram by remember(inst.id) { mutableFloatStateOf(inst.ramMb.toFloat()) }
                         Text("RAM ${ram.toInt()} MB", fontSize = 12.sp, color = Color(0xFFC2CED8))
-                        Slider(ram, { ram = it; inst.ramMb = it.toInt() }, valueRange = 512f..8192f, onValueChangeFinished = persist)
+                        Slider(ram, { ram = it; inst.ramMb = it.toInt() }, valueRange = 512f..8192f, onValueChangeFinished = persist, modifier = Modifier.fillMaxWidth().height(36.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             LOADERS.forEach { l ->
                                 FilterChip(inst.loader == l, { inst.loader = l; persist() }, label = { Text(l) }) }
@@ -148,7 +148,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
             }
             // ---- Side version bar: compact header, collapsible options,
             // list always gets the remaining height (min 120dp). ----
-            Panel2(Modifier.fillMaxWidth().height(340.dp)) {
+            Panel2(Modifier.fillMaxWidth().height(380.dp), fill = true) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(34.dp)) {
                     Text("Versions", fontWeight = FontWeight.Bold, fontSize = 16.sp,
                         modifier = Modifier.weight(1f), maxLines = 1)
@@ -284,9 +284,10 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
         }
     }
 }
-@Composable fun Panel2(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+@Composable fun Panel2(modifier: Modifier, fill: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) { Column(Modifier.fillMaxSize().padding(10.dp), content = content) }
+        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
+        Column((if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).padding(14.dp), content = content) }
 }
 
 @Composable
@@ -354,18 +355,21 @@ fun ModsScreen(inst: Instance?, persist: () -> Unit) {
                 label = { Text("Match ${inst?.version ?: "version"}") })
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(query, { query = it },
                 label = { Text(if (tab == "mod") "Search mods (e.g. sodium)" else "Search modpacks") },
-                modifier = Modifier.weight(1f), singleLine = true)
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { search() }, enabled = !searching,
-                modifier = Modifier.defaultMinSize(minHeight = 52.dp)) {
-                Icon(Icons.Default.Search, null); Spacer(Modifier.width(6.dp)); Text("Search") }
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 50.dp)) {
+                Icon(Icons.Default.Search, null); Spacer(Modifier.width(6.dp))
+                Text("Search", maxLines = 1, softWrap = false) }
             if (tab == "modpack") OutlinedButton(onClick = { packPicker.launch("*/*") },
                 enabled = inst != null && busySlug == null,
-                modifier = Modifier.defaultMinSize(minHeight = 52.dp)) {
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 50.dp)) {
                 Icon(Icons.Default.UploadFile, null); Spacer(Modifier.width(6.dp))
-                Text("Import .mrpack") }
+                Text("Import .mrpack", maxLines = 1, softWrap = false) }
+            }
         }
         Spacer(Modifier.height(8.dp))
         if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -379,21 +383,22 @@ fun ModsScreen(inst: Instance?, persist: () -> Unit) {
             contentPadding = PaddingValues(bottom = 24.dp)) {
             items(results, key = { it.slug + it.projectType }) { hit ->
                 Panel {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.Top) {
                         Icon(if (hit.projectType == "modpack") Icons.Default.Inventory2
                              else Icons.Default.Extension, null,
                             tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(hit.title, fontWeight = FontWeight.Bold, fontSize = 16.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(hit.description.take(120), color = Color(0xFFC2CED8),
                                 fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
                             Text("${hit.downloads} downloads · ${hit.projectType}",
                                 color = Color(0xFF93A3B0), fontSize = 12.sp)
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Button(onClick = {
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Button(onClick = {
                             if (inst == null) { msg = "Select an instance first."; return@Button }
                             busySlug = hit.slug; progress = 0f
                             msg = "Downloading ${hit.title}..."
@@ -418,11 +423,11 @@ fun ModsScreen(inst: Instance?, persist: () -> Unit) {
                                     busySlug = null; progress = -1f; msg = result; persist() }
                             }
                         }, enabled = busySlug == null,
-                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 46.dp)) {
                             Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp))
                             Text(if (busySlug == hit.slug) "Working..."
-                                 else if (hit.projectType == "modpack") "Install pack" else "Download") }
-                    }
+                                 else if (hit.projectType == "modpack") "Install pack" else "Download",
+                                 maxLines = 1, softWrap = false) }
                 }
             }
         }
@@ -504,15 +509,16 @@ fun AccountsScreen(store: Store, accounts: MutableList<Account>, selected: Int,
     }
 
     Column(Modifier.fillMaxSize()) {
-        Title("Accounts", "Profiles on the left, profile info on the right. " +
+        Title("Accounts", "Profiles on top, profile info below. " +
             "Local profiles work offline; Microsoft uses the official device-code sign-in.")
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            // Left half: profiles list
-            Panel2(Modifier.weight(1f).fillMaxHeight()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Profiles list (full width, portrait)
+            Panel2(Modifier.fillMaxWidth()) {
                 Text("Profiles", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp)) {
                     itemsIndexed(accounts, key = { _, a -> a.id }) { i, a ->
                         Row(Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
@@ -539,20 +545,19 @@ fun AccountsScreen(store: Store, accounts: MutableList<Account>, selected: Int,
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { name = it }, label = { Text("Local username") },
-                        modifier = Modifier.weight(1f), singleLine = true)
+                        modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Button(onClick = {
                         if (name.isNotBlank()) {
                             accounts.add(Account(username = name.trim()))
                             onSelect(accounts.lastIndex); name = ""; persist()
                         }
-                    }, modifier = Modifier.defaultMinSize(minHeight = 52.dp)) { Text("Add local") }
+                    }, modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp)) { Text("Add local", maxLines = 1, softWrap = false) }
                 }
             }
-            // Right half: selected profile info, banner + icon on top
-            Panel2(Modifier.weight(1f).fillMaxHeight()) {
+            // Selected profile info below, banner + icon on top
+            Panel2(Modifier.fillMaxWidth()) {
                 if (current == null) {
                     Text("No profile selected.", color = Color(0xFFC2CED8))
                 } else {
@@ -587,16 +592,16 @@ fun AccountsScreen(store: Store, accounts: MutableList<Account>, selected: Int,
                         OutlinedButton(onClick = { iconPicker.launch(arrayOf("image/*")) },
                             modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
                             Icon(Icons.Default.Image, null); Spacer(Modifier.width(6.dp))
-                            Text("Change icon") }
+                            Text("Change icon", maxLines = 1, softWrap = false) }
                         OutlinedButton(onClick = { bannerPicker.launch(arrayOf("image/*")) },
                             modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
                             Icon(Icons.Default.Panorama, null); Spacer(Modifier.width(6.dp))
-                            Text("Change banner") }
+                            Text("Change banner", maxLines = 1, softWrap = false) }
                         if (current.iconUri.isNotEmpty() || current.bannerUri.isNotEmpty())
                             OutlinedButton(onClick = {
                                 current.iconUri = ""; current.bannerUri = ""; persist()
                             }, modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
-                                Text("Reset images") }
+                                Text("Reset images", maxLines = 1, softWrap = false) }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -656,9 +661,9 @@ fun AccountsScreen(store: Store, accounts: MutableList<Account>, selected: Int,
                             }
                         }
                     }, enabled = !signingIn,
-                        modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)) {
                         Icon(Icons.Default.Login, null); Spacer(Modifier.width(6.dp))
-                        Text(if (signingIn) "Waiting for sign-in..." else "Microsoft sign-in") }
+                        Text(if (signingIn) "Waiting..." else "Microsoft sign-in", maxLines = 1, softWrap = false) }
                     if (deviceCodeText.isNotEmpty())
                         Text("Code: $deviceCodeText", fontWeight = FontWeight.Bold,
                             fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
@@ -702,7 +707,7 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
                 BuiltInThemes.forEach { t -> FilterChip(theme.name == t.name, { onTheme(t) }, label = { Text(t.name) }) }
             }
             Spacer(Modifier.height(12.dp)); Text("Accent", color = Color(0xFFC2CED8))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccentSwatches.forEach { c ->
                     Box(Modifier.size(38.dp).clip(CircleShape).background(Color(c))
                         .border(2.dp, if (theme.accent == c) Color.White else Color.Transparent, CircleShape)
@@ -711,10 +716,10 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
             }
             Spacer(Modifier.height(12.dp))
             Text("Corner radius ${theme.corner}dp", color = Color(0xFFC2CED8))
-            Slider(theme.corner.toFloat(), { onTheme(theme.copy(corner = it.toInt())) }, valueRange = 0f..32f)
+            Slider(theme.corner.toFloat(), { onTheme(theme.copy(corner = it.toInt())) }, valueRange = 0f..32f, modifier = Modifier.fillMaxWidth().height(36.dp))
             Text("Background blur ${(theme.blur * 100).toInt()}% · Dim ${(theme.dim * 100).toInt()}%", color = Color(0xFFC2CED8))
-            Slider(theme.blur, { onTheme(theme.copy(blur = it)) }, valueRange = 0f..1f)
-            Slider(theme.dim, { onTheme(theme.copy(dim = it)) }, valueRange = 0f..0.9f)
+            Slider(theme.blur, { onTheme(theme.copy(blur = it)) }, valueRange = 0f..1f, modifier = Modifier.fillMaxWidth().height(36.dp))
+            Slider(theme.dim, { onTheme(theme.copy(dim = it)) }, valueRange = 0f..0.9f, modifier = Modifier.fillMaxWidth().height(36.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { bgPicker.launch("image/*") }) { Text("Pick background") }
                 OutlinedButton(onClick = { onBg(null) }) { Text("Clear background") }
@@ -879,7 +884,7 @@ fun ManageScreen(store: Store, instances: MutableList<Instance>, selected: Int, 
                 Slider(ram, { ram = it }, valueRange = 512f..safeMaxMb.toFloat(),
                     steps = ((safeMaxMb - 512) / 256 - 1).coerceAtLeast(0),
                     onValueChangeFinished = { inst.ramMb = ram.toInt(); persist()
-                        msg = "${inst.name} RAM set to ${ram.toInt()} MB." })
+                        msg = "${inst.name} RAM set to ${ram.toInt()} MB." }, modifier = Modifier.fillMaxWidth().height(36.dp))
             } else Text("No instance selected.", color = Color(0xFFC2CED8))
         }
         Spacer(Modifier.height(12.dp))
