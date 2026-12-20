@@ -11,14 +11,36 @@ android {
         applicationId "com.itspawan.lama"
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName "1.2.0"
+        versionCode 6
+        versionName "1.2.1"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
     }
+    // Lama by Its2Pawan - release APK is ALWAYS signed + installable.
+    // If Boss provides his own keystore via env (LAMA_KEYSTORE_PATH,
+    // LAMA_KEYSTORE_PASSWORD, LAMA_KEY_ALIAS, LAMA_KEY_PASSWORD - set as
+    // GitHub Actions secrets), that key signs the release. Otherwise the
+    // Android debug key signs it, so the release artifact is never an
+    // unsigned/uninstallable APK. Debug-key signing is fine for direct
+    // install/sharing; use a private keystore before Play Store upload.
+    signingConfigs {
+        release {
+            def ks = System.getenv("LAMA_KEYSTORE_PATH")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("LAMA_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("LAMA_KEY_ALIAS") ?: "lama"
+                keyPassword System.getenv("LAMA_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
-        release { minifyEnabled true; shrinkResources true }
+        release {
+            minifyEnabled true; shrinkResources true
+            signingConfig System.getenv("LAMA_KEYSTORE_PATH") ? signingConfigs.release : signingConfigs.debug
+        }
         debug { minifyEnabled false }
     }
+    base { archivesName = "Lama-by-Its2Pawan" }
     buildFeatures { compose true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

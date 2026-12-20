@@ -110,3 +110,13 @@ with progress, resume and SHA-1 verification.
 
 
 Native components (GL4ES, LWJGL natives, Mesa, OpenAL, caciocavallo) are prebuilt open-source binaries from AngelAuraMC Amethyst-Android 1.1.7 (LGPL-3.0), GL4ES (MIT), LWJGL (BSD-3-Clause). Source: github.com/AngelAuraMC/Amethyst-Android, github.com/ptitSeb/gl4es, github.com/LWJGL/lwjgl3. No Pojav/Amethyst launcher code is copied in Lama.
+
+## Signed release APK (always)
+The release APK (`Lama-by-Its2Pawan-release.apk` in Actions artifacts)
+is always signed and directly installable - never unsigned. By default it
+is signed with the Android debug key (fine for direct install/sharing).
+For your own permanent key, set GitHub Actions secrets
+`LAMA_KEYSTORE_PATH` (path to keystore file in the runner),
+`LAMA_KEYSTORE_PASSWORD`, `LAMA_KEY_ALIAS`, `LAMA_KEY_PASSWORD` and the
+build will sign with that key instead. Use a private keystore before any
+Play Store upload, and keep it backed up - updates must use the same key.

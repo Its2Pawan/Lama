@@ -48,7 +48,7 @@ jobs:
         with:
           name: lama-debug-apk
           path: app/build/outputs/apk/debug/*.apk
-      - name: Upload release APK (unsigned)
+      - name: Upload release APK (signed, installable)
         uses: actions/upload-artifact@v4
         with:
           name: lama-release-apk

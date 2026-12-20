@@ -294,7 +294,7 @@ private fun ControlCanvas(profile: ControlProfile, testMode: Boolean, snap: Bool
     val haptics = LocalHapticFeedback.current
     val pressed = remember { mutableStateListOf<String>() }
     var hotbarSlot by remember { mutableIntStateOf(0) }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(18.dp))
+    Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(18.dp))
         .background(Color(0xFF070B0E)).border(1.dp, Color(0xFF1E2A33), RoundedCornerShape(18.dp))) {
         if (snap && !testMode) Canvas(Modifier.fillMaxSize()) {
             val step = 20.dp.toPx()
