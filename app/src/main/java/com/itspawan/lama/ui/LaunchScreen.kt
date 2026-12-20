@@ -70,168 +70,108 @@ fun defaultLaunchSteps(): List<LaunchStep> = listOf(
  */
 @Composable
 fun LaunchOverlay(
-    title: String,
-    subtitle: String,
-    steps: List<LaunchStep>,
-    progress: Float,
-    log: List<String>,
-    running: Boolean,
-    compact: Boolean,
-    onCancel: () -> Unit,
-    onClose: () -> Unit,
-    onMinimize: () -> Unit = {}
+    title: String, subtitle: String, steps: List<LaunchStep>, progress: Float,
+    log: List<String>, running: Boolean, compact: Boolean,
+    onCancel: () -> Unit, onClose: () -> Unit, onMinimize: () -> Unit = {}
 ) {
-    val animatedProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f), animationSpec = tween(350), label = "launchProgress"
-    )
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val logoScale by pulse.animateFloat(
-        initialValue = 1f, targetValue = if (running) 1.08f else 1f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "logoPulse"
-    )
-    val logScroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(log.size) {
-        scope.launch { logScroll.animateScrollTo(logScroll.maxValue) }
+    val animatedProgress by animateFloatAsState(progress.coerceIn(0f,1f), tween(350), label="p")
+    val pulse = rememberInfiniteTransition(label="pulse")
+    val logoScale by pulse.animateFloat(1f, if(running)1.08f else 1f,
+        infiniteRepeatable(tween(700), RepeatMode.Reverse), label="s")
+    val logScroll = rememberScrollState(); val scope = rememberCoroutineScope()
+    LaunchedEffect(log.size){ scope.launch{ logScroll.animateScrollTo(logScroll.maxValue) } }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(.96f))
+        .systemBarsPadding().displayCutoutPadding().padding(14.dp), contentAlignment=Alignment.Center){
+        val portrait = maxWidth < 600.dp
+        Card(Modifier.widthIn(max=980.dp).fillMaxWidth()
+            .fillMaxHeight(if(portrait).96f else .92f),
+            colors=CardDefaults.cardColors(containerColor=Color(0xFF0D0A14)),
+            border=BorderStroke(1.dp,Color(0xFF3A2A55)), shape=RoundedCornerShape(24.dp)){
+          Column(Modifier.padding(18.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Image(painterResource(R.drawable.lama_logo),"Lama logo",
+                    Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).scale(logoScale),
+                    contentScale=ContentScale.Fit)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)){
+                    Text(title,fontSize=20.sp,fontWeight=FontWeight.Bold,color=Color.White,
+                        maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(subtitle,color=Color(0xFFC9BEDD),fontSize=13.sp,maxLines=2,
+                        overflow=TextOverflow.Ellipsis)
+                }
+                Text("${(animatedProgress*100).toInt()}%",fontSize=28.sp,
+                    fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(12.dp))
+            LinearProgressIndicator(progress={animatedProgress},
+                modifier=Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(6.dp)),
+                color=MaterialTheme.colorScheme.primary,trackColor=Color(0xFF262033))
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                OutlinedButton(onClick=onMinimize,modifier=Modifier.weight(1f).height(48.dp),
+                    shape=RoundedCornerShape(14.dp)){Text("Minimize")}
+                if(running) OutlinedButton(onClick=onCancel,modifier=Modifier.weight(1f).height(48.dp),
+                    shape=RoundedCornerShape(14.dp)){Icon(Icons.Default.Close,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Cancel")}
+                else Button(onClick=onClose,modifier=Modifier.weight(1f).height(48.dp),
+                    shape=RoundedCornerShape(14.dp)){Text("Close")}
+            }
+            Spacer(Modifier.height(14.dp))
+            if(portrait){
+                // Stacked: steps full width on top, log full width below (webdev mobile rule)
+                Column(Modifier.fillMaxWidth()){
+                    steps.forEach{ step -> StepRow(step) }
+                }
+                Spacer(Modifier.height(12.dp))
+                LogPanel(log,running,logScroll,Modifier.fillMaxWidth().weight(1f))
+            } else {
+                Row(Modifier.weight(1f)){
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())){
+                        steps.forEach{ step -> StepRow(step) }
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    LogPanel(log,running,logScroll,Modifier.weight(1.25f).fillMaxHeight())
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}",color=Color(0xFF8E84A8),fontSize=11.sp)
+          }
+        }
     }
+}
 
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.94f))
-            .systemBarsPadding().displayCutoutPadding()
-            .padding(if (compact) 12.dp else 20.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Card(
-            Modifier.widthIn(max = 980.dp).fillMaxWidth()
-                .heightIn(max = if (compact) 340.dp else 560.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-            border = BorderStroke(1.dp, Color(0xFF2A2A2A)),
-            shape = RoundedCornerShape(22.dp)
-        ) {
-            Column(Modifier.padding(if (compact) 14.dp else 22.dp)) {
-                // Header: pulsing logo + title + % + cancel/close
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painterResource(R.drawable.lama_logo), "Lama logo",
-                        Modifier.size(if (compact) 44.dp else 60.dp)
-                            .clip(RoundedCornerShape(12.dp)).scale(logoScale),
-                        contentScale = ContentScale.Fit
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(title, fontSize = if (compact) 19.sp else 24.sp,
-                            fontWeight = FontWeight.Bold, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, color = Color.White)
-                        Text(subtitle, color = Color(0xFFC2CED8), fontSize = 13.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text("${(animatedProgress * 100).toInt()}%",
-                        fontSize = if (compact) 20.sp else 28.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    OutlinedButton(onClick = onMinimize,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        shape = RoundedCornerShape(14.dp)) { Text("Minimize") }
-                    Spacer(Modifier.width(8.dp))
-                    if (running) {
-                        OutlinedButton(onClick = onCancel,
-                            modifier = Modifier.defaultMinSize(minWidth = 104.dp, minHeight = 48.dp),
-                            shape = RoundedCornerShape(14.dp)) {
-                            Icon(Icons.Default.Close, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp)); Text("Cancel")
-                        }
-                    } else {
-                        Button(onClick = onClose,
-                            modifier = Modifier.defaultMinSize(minWidth = 104.dp, minHeight = 48.dp),
-                            shape = RoundedCornerShape(14.dp)) { Text("Close") }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(6.dp)),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = Color(0xFF222222)
-                )
-                Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
+@Composable
+private fun StepRow(step: LaunchStep){
+    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+        when(step.state){
+            LaunchStepState.Running -> CircularProgressIndicator(Modifier.size(22.dp),strokeWidth=2.5.dp,color=MaterialTheme.colorScheme.primary)
+            LaunchStepState.Done -> Icon(Icons.Default.CheckCircle,"done",Modifier.size(22.dp),tint=Color(0xFF35D07F))
+            LaunchStepState.Warn -> Icon(Icons.Default.Warning,"warning",Modifier.size(22.dp),tint=Color(0xFFFFC24B))
+            LaunchStepState.Failed -> Icon(Icons.Default.Error,"failed",Modifier.size(22.dp),tint=Color(0xFFFF5A5A))
+            LaunchStepState.Pending -> Icon(Icons.Default.RadioButtonUnchecked,"pending",Modifier.size(22.dp),tint=Color(0xFF7A7194))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)){
+            Text(step.name,fontSize=15.sp,
+                fontWeight=if(step.state==LaunchStepState.Running)FontWeight.Bold else FontWeight.Normal,
+                color=if(step.state==LaunchStepState.Pending)Color(0xFFA79BC0) else Color.White)
+            if(step.detail.isNotEmpty()) Text(step.detail,fontSize=12.sp,color=Color(0xFFB3A8CC))
+        }
+    }
+}
 
-                Row(Modifier.weight(1f, fill = false)) {
-                    // Steps checklist
-                    Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState())
-                    ) {
-                        steps.forEachIndexed { i, step ->
-                            AnimatedVisibility(
-                                visible = true,
-                                enter = fadeIn(tween(250, delayMillis = i * 60)) +
-                                    slideInVertically(tween(250, delayMillis = i * 60)) { it / 3 }
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = if (compact) 3.dp else 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    when (step.state) {
-                                        LaunchStepState.Running -> CircularProgressIndicator(
-                                            Modifier.size(22.dp), strokeWidth = 2.5.dp,
-                                            color = MaterialTheme.colorScheme.primary)
-                                        LaunchStepState.Done -> Icon(
-                                            Icons.Default.CheckCircle, "done",
-                                            Modifier.size(22.dp), tint = Color(0xFF35D07F))
-                                        LaunchStepState.Warn -> Icon(
-                                            Icons.Default.Warning, "warning",
-                                            Modifier.size(22.dp), tint = Color(0xFFFFC24B))
-                                        LaunchStepState.Failed -> Icon(
-                                            Icons.Default.Error, "failed",
-                                            Modifier.size(22.dp), tint = Color(0xFFFF5A5A))
-                                        LaunchStepState.Pending -> Icon(
-                                            Icons.Default.RadioButtonUnchecked, "pending",
-                                            Modifier.size(22.dp), tint = Color(0xFF5A6A76))
-                                    }
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(step.name, fontSize = 15.sp,
-                                            fontWeight = if (step.state == LaunchStepState.Running)
-                                                FontWeight.Bold else FontWeight.Normal,
-                                            color = if (step.state == LaunchStepState.Pending)
-                                                Color(0xFF8A9AA6) else Color.White,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (step.detail.isNotEmpty()) Text(
-                                            step.detail, fontSize = 12.sp, color = Color(0xFF93A3B0),
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    // Live log tail
-                    Column(
-                        Modifier.weight(1.25f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF05080A))
-                            .padding(10.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(8.dp).clip(CircleShape)
-                                .background(if (running) Color(0xFF35D07F) else Color(0xFF5A6A76)))
-                            Spacer(Modifier.width(7.dp))
-                            Text("Live log", fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                color = Color(0xFFC2CED8))
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Column(Modifier.verticalScroll(logScroll).heightIn(max = if (compact) 150.dp else 300.dp)) {
-                            if (log.isEmpty()) Text("Waiting...", fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace, color = Color(0xFF5A6A76))
-                            log.takeLast(60).forEach { line ->
-                                Text(line, fontSize = 11.5.sp, lineHeight = 15.sp,
-                                    fontFamily = FontFamily.Monospace, color = Color(0xFFB9D6E8))
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}",
-                    color = Color(0xFF5A6A76), fontSize = 11.sp)
+@Composable
+private fun LogPanel(log:List<String>,running:Boolean,scroll:androidx.compose.foundation.ScrollState,modifier:Modifier){
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF07050D)).padding(12.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if(running)Color(0xFF35D07F) else Color(0xFF7A7194)))
+            Spacer(Modifier.width(7.dp))
+            Text("Live log",fontSize=13.sp,fontWeight=FontWeight.Bold,color=Color.White)
+        }
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)){
+            if(log.isEmpty()) Text("Waiting...",fontSize=12.sp,fontFamily=FontFamily.Monospace,color=Color(0xFF8E84A8))
+            log.takeLast(120).forEach{ line ->
+                Text(line,fontSize=11.5.sp,lineHeight=16.sp,fontFamily=FontFamily.Monospace,color=Color(0xFFD8CFF0))
             }
         }
     }
