@@ -28,7 +28,7 @@ object GameLauncher {
                     if (out.canonicalPath.startsWith(dest.canonicalPath) && !e.isDirectory) {
                         out.parentFile?.mkdirs()
                         out.outputStream().use { o -> zip.copyTo(o) }
-                        if (e.name.endsWith(".so")) out.setExecutable(true, false)
+                        out.setExecutable(true, false); out.setReadable(true, false)
                     }
                     zip.closeEntry(); e = zip.nextEntry
                 }
@@ -99,7 +99,17 @@ object GameLauncher {
             put("POJAV_RENDERER", "opengles3")
             put("LAMA_RENDERER", inst.renderer)
         }
-        val p = pb.start(); process = p
+        RuntimeManager.fixPermissions(RuntimeManager.runtimeDir(ctx, major))
+        val p = try { pb.start() } catch (e: Exception) {
+            // W^X fallback: run the PIE java binary through the system
+            // linker, which is allowed to load it (error=13 workaround).
+            log("Direct java exec blocked (${e.message}) - retrying via /system/bin/linker64")
+            val linker = if (File("/system/bin/linker64").exists()) "/system/bin/linker64" else "/system/bin/linker"
+            val cmd2 = mutableListOf(linker) + cmd
+            ProcessBuilder(cmd2).directory(gameDir).redirectErrorStream(true)
+                .apply { environment().putAll(pb.environment()) }.start()
+        }
+        process = p
         Thread {
             try { p.inputStream.bufferedReader().forEachLine { log(it) } }
             catch (e: Exception) { log("JVM output ended: ${e.message}") }

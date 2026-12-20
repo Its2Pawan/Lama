@@ -1,7 +1,14 @@
 // Lama by Its2Pawan - clean-room Minecraft Java launcher UI
 package com.itspawan.lama
 
+import android.Manifest
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -87,6 +94,7 @@ fun App(store: Store) {
     var bgUri by remember { mutableStateOf(store.bgImage) }
     // Full launch progress (Pojav-style): steps, %, live log, cancel.
     var launchVisible by remember { mutableStateOf(false) }
+    var launchMinimized by remember { mutableStateOf(false) }
     var launchRunning by remember { mutableStateOf(false) }
     var launchTitle by remember { mutableStateOf("") }
     var launchSubtitle by remember { mutableStateOf("") }
@@ -141,7 +149,7 @@ fun App(store: Store) {
                                             launchLog.clear(); launchProgress = 0f
                                             launchTitle = "Launching ${inst.name}"
                                             launchSubtitle = "Minecraft ${inst.version} · ${inst.loader} · Java $major · ${inst.ramMb} MB · ${inst.renderer}"
-                                            launchVisible = true; launchRunning = true
+                                            launchVisible = true; launchMinimized = false; launchRunning = true
                                             fun log(line: String) {
                                                 scope.launch(Dispatchers.Main) { launchLog.add(line) }
                                             }
@@ -293,7 +301,7 @@ fun App(store: Store) {
                 }
             }
             // Full launch progress overlay (animated in/out)
-            AnimatedVisibility(visible = launchVisible,
+            AnimatedVisibility(visible = launchVisible && !launchMinimized,
                 enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 8 },
                 exit = fadeOut(tween(180))) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -303,9 +311,13 @@ fun App(store: Store) {
                         log = launchLog.toList(), running = launchRunning,
                         compact = maxHeight < 430.dp,
                         onCancel = { launchJob?.cancel() },
-                        onClose = { launchVisible = false }
+                        onClose = { launchVisible = false },
+                        onMinimize = { launchMinimized = true }
                     )
                 }
+            }
+            if (launchVisible && launchMinimized) {
+                LaunchPill(launchTitle, launchProgress, launchRunning) { launchMinimized = false }
             }
         }
     }
@@ -366,6 +378,23 @@ fun NavRail(current: Screen, railWidth: Dp, compact: Boolean, onPick: (Screen) -
 @Composable
 fun Onboarding(done: () -> Unit) {
     var step by remember { mutableIntStateOf(0) }
+    val ctx = LocalContext.current
+    // First install: ask every permission upfront (storage, notifications,
+    // mic) in one system dialog; overlay + battery are settings screens.
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()) { }
+    fun askPermissions() {
+        val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT <= 32) perms.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        permLauncher.launch(perms.toTypedArray())
+        if (!Settings.canDrawOverlays(ctx)) try {
+            ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:" + ctx.packageName))) } catch (e: Exception) {}
+        try {
+            ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + ctx.packageName))) } catch (e: Exception) {}
+    }
     val pages = listOf(
         "Welcome to ${Brand.LAUNCHER_NAME}" to "Minecraft Java Edition on Android, crafted by ${Brand.AUTHOR}. Landscape, black theme, smooth controls.",
         "Permissions" to "Storage for instances, notifications for downloads and replay renders, overlay for the floating replay button, microphone only if you enable replay mic mix. Each can be skipped and changed later in Manage.",
@@ -396,6 +425,13 @@ fun Onboarding(done: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(18.dp))
+                if (step == 1) {
+                    Button(onClick = { askPermissions() },
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)) {
+                        Text("Allow all permissions")
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
                 Row {
                     OutlinedButton(onClick = done, Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Skip") }
                     Spacer(Modifier.weight(1f))

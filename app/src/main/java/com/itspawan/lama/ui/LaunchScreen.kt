@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -77,7 +78,8 @@ fun LaunchOverlay(
     running: Boolean,
     compact: Boolean,
     onCancel: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onMinimize: () -> Unit = {}
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f), animationSpec = tween(350), label = "launchProgress"
@@ -127,6 +129,10 @@ fun LaunchOverlay(
                         fontSize = if (compact) 20.sp else 28.sp, fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(10.dp))
+                    OutlinedButton(onClick = onMinimize,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        shape = RoundedCornerShape(14.dp)) { Text("Minimize") }
+                    Spacer(Modifier.width(8.dp))
                     if (running) {
                         OutlinedButton(onClick = onCancel,
                             modifier = Modifier.defaultMinSize(minWidth = 104.dp, minHeight = 48.dp),
@@ -226,6 +232,30 @@ fun LaunchOverlay(
                 Spacer(Modifier.height(8.dp))
                 Text("${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}",
                     color = Color(0xFF5A6A76), fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/** Minimized launch progress: small floating pill, tap to restore. */
+@Composable
+fun LaunchPill(title: String, progress: Float, running: Boolean, onRestore: () -> Unit) {
+    Box(Modifier.fillMaxSize().systemBarsPadding().padding(14.dp),
+        contentAlignment = Alignment.BottomEnd) {
+        Card(Modifier.clickable { onRestore() },
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF141414)),
+            border = BorderStroke(1.dp, Color(0xFF2A2A2A)),
+            shape = RoundedCornerShape(999.dp)) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (running) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(8.dp))
+                Text("$title ${(progress.coerceIn(0f,1f)*100).toInt()}%",
+                    color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.width(6.dp))
+                Text("Tap to open", color = Color(0xFF93A3B0), fontSize = 11.sp)
             }
         }
     }

@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <application
         android:label="Lama"
         android:icon="@mipmap/ic_launcher"
@@ -15,7 +17,8 @@
         android:theme="@style/Theme.Lama"
         android:allowBackup="true"
         android:supportsRtl="true"
-        android:extractNativeLibs="true">
+        android:extractNativeLibs="true"
+        android:requestLegacyExternalStorage="true">
         <meta-data android:name="author" android:value="Its2Pawan" />
         <activity android:name=".MainActivity" android:exported="true"
             android:screenOrientation="sensorLandscape"

@@ -20,7 +20,24 @@ object RuntimeManager {
         listOf("jre8", "jre17", "jre21", "gl4es", "lwjgl").associateWith { o.optString(it, "missing") }
     } catch (e: Exception) { emptyMap() }
 
-    fun runtimeDir(ctx: Context, major: Int) = File(ctx.filesDir, "runtimes/jre$major")
+    // codeCacheDir: Android W^X - app-writable filesDir binaries get
+    // error=13 Permission denied on targetSdk 29+. codeCacheDir is the
+    // directory Android reserves for executable code.
+    fun runtimeDir(ctx: Context, major: Int) = File(ctx.codeCacheDir, "runtimes/jre$major")
+    /** chmod +x recursively on bin/*, lib/*.so and every .so (zip extract
+     *  drops unix permissions, so bin/java is not executable otherwise). */
+    fun fixPermissions(dir: File) {
+        if (!dir.exists()) return
+        dir.walkTopDown().forEach { f ->
+            if (f.isFile && (f.parentFile?.name == "bin" || f.name.endsWith(".so") ||
+                    f.name.endsWith(".so.1") || !f.name.contains("."))) {
+                f.setExecutable(true, false); f.setReadable(true, false)
+            }
+        }
+        // Also ask the shell chmod, belt and braces.
+        try { Runtime.getRuntime().exec(arrayOf("/system/bin/chmod","-R","755",
+            File(dir,"bin").absolutePath)).waitFor() } catch (e: Exception) {}
+    }
     // .extracting marker: an interrupted unpack is never mistaken for ready.
     fun isExtracted(ctx: Context, major: Int): Boolean {
         val d = runtimeDir(ctx, major)
@@ -48,7 +65,7 @@ object RuntimeManager {
 
     /** Ensure Java [major] is ready, unpacking automatically if bundled. */
     fun ensureReady(ctx: Context, major: Int, onProgress: (Float, String) -> Unit): Boolean {
-        if (isExtracted(ctx, major)) return true
+        if (isExtracted(ctx, major)) { fixPermissions(runtimeDir(ctx, major)); return true }
         if (!isBundled(ctx, major)) return false
         onProgress(0f, "Preparing Java $major automatically (one time)...")
         extract(ctx, major, onProgress)
@@ -82,9 +99,7 @@ object RuntimeManager {
                 zip.closeEntry(); entry = zip.nextEntry
             }
         }
-        // Make java + native libs executable
-        File(dest, "bin").listFiles()?.forEach { it.setExecutable(true, false) }
-        dest.walkTopDown().filter { it.name.endsWith(".so") }.forEach { it.setExecutable(true, false) }
+        fixPermissions(dest)
         if (File(dest, "bin/java").exists()) File(dest, ".extracting").delete()
         onProgress(1f, "Java $major ready ($files files)")
         return if (isExtracted(ctx, major)) "Java $major ready: ${dest.absolutePath}"
