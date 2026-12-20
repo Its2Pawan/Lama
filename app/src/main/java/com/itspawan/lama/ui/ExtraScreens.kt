@@ -55,7 +55,7 @@ fun FilesScreen(inst: Instance?) {
                 FilterChip(current == File(root, d), { current = File(root, d) }, label = { Text(d) })
             }
             if (current != root) OutlinedButton(onClick = { current = current.parentFile ?: root },
-                Modifier.defaultMinSize(minHeight = 44.dp)) {
+                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
                 Icon(Icons.Default.ArrowUpward, null); Text(" Up") }
         }
         Text(current.absolutePath, color = Color(0xFF93A3B0), fontSize = 12.sp,
@@ -228,7 +228,7 @@ fun GameSettingsPanel(inst: Instance?, persist: () -> Unit) {
             ).forEach { (name, preset) ->
                 FilterChip(args == preset, { args = preset }, label = { Text(name) }) }
             Button(onClick = { inst.jvmArgs = args; persist() },
-                Modifier.defaultMinSize(minHeight = 44.dp)) { Text("Save args") }
+                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) { Text("Save args") }
         }
     }
 }

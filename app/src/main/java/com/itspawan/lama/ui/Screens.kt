@@ -74,7 +74,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
         Title("Instances", "Each instance has its own game directory, mods and settings.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(onClick = { instances.add(Instance(name = "Instance ${instances.size + 1}")); persist() },
-                Modifier.defaultMinSize(minHeight = 48.dp)) {
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
                 Icon(Icons.Default.Add, null); Text("New instance") }
             val selInst = instances.getOrNull(selected)
             Button(onClick = {
@@ -118,15 +118,15 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                                 modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
                                 Text(if (i == selected) "Selected" else "Select") }
                             OutlinedButton(onClick = { inst.pinned = !inst.pinned; persist() },
-                                Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
                                 Icon(Icons.Default.PushPin, null,
                                     tint = if (inst.pinned) MaterialTheme.colorScheme.primary else Color.Gray)
                                 Text(" Pin") }
                             OutlinedButton(onClick = { instances.add(inst.copy(id = System.currentTimeMillis().toString(), name = inst.name + " copy")); persist() },
-                                Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
                                 Icon(Icons.Default.ContentCopy, null); Text(" Clone") }
                             OutlinedButton(onClick = { if (instances.size > 1) { instances.removeAt(i); persist() } },
-                                Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
                                 Icon(Icons.Default.Delete, null, tint = Color(0xFFFF5C7A)); Text(" Delete") }
                         }
                         var ram by remember(inst.id) { mutableFloatStateOf(inst.ramMb.toFloat()) }
@@ -645,9 +645,9 @@ fun ManageScreen(store: Store, instances: MutableList<Instance>, selected: Int, 
                     }
                 }, Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Clear cache") }
                 OutlinedButton(onClick = { store.log = ""; msg = "Logs cleared." },
-                    Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Clear logs") }
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Clear logs") }
                 OutlinedButton(onClick = { refresh++ },
-                    Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Refresh sizes") }
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Refresh sizes") }
             }
         }
         Spacer(Modifier.height(12.dp))

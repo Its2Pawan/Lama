@@ -247,7 +247,7 @@ fun Onboarding(done: () -> Unit) {
                     OutlinedButton(onClick = done, Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Skip") }
                     Spacer(Modifier.weight(1f))
                     Button(onClick = { if (step < 2) step++ else done() },
-                        Modifier.defaultMinSize(minWidth = 120.dp, minHeight = 48.dp)) {
+                        modifier = Modifier.defaultMinSize(minWidth = 120.dp, minHeight = 48.dp)) {
                         Text(if (step < 2) "Next" else "Start")
                     }
                 }
@@ -297,7 +297,7 @@ fun PlayScreen(inst: Instance?, account: Account?, status: String, compact: Bool
                 }
                 Spacer(Modifier.width(12.dp))
                 Button(onClick = onPlay, enabled = !preparing,
-                    Modifier.defaultMinSize(minWidth = if (compact) 128.dp else 156.dp, minHeight = 56.dp),
+                    modifier = Modifier.defaultMinSize(minWidth = if (compact) 128.dp else 156.dp, minHeight = 56.dp),
                     shape = RoundedCornerShape(18.dp)) {
                     Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp))
                     Text(if (preparing) "PREPARING" else "PLAY", fontSize = 20.sp, fontWeight = FontWeight.Bold)
