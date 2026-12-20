@@ -1,0 +1,112 @@
+// Lama by Its2Pawan - shared live game log.
+// One log bus for the launch screen AND the game screen, so JVM output
+// stays visible after GameActivity opens (before this, JVM lines went to
+// a callback in the background MainActivity and the game screen was black
+// with no log at all). Also mirrored to files/logs/latest.log for sharing.
+package com.itspawan.lama.core
+
+import android.content.Context
+import android.os.Build
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object GameLog {
+    private val lines = mutableListOf<String>()
+    private var logFile: File? = null
+    @Volatile var exited: Boolean = false
+        private set
+    @Volatile var exitCode: Int = Int.MIN_VALUE
+        private set
+
+    fun file(ctx: Context): File = File(ctx.filesDir, "logs/latest.log")
+
+    // Start a fresh launch log with a diagnostics header.
+    @Synchronized
+    fun begin(ctx: Context, header: List<String>) {
+        lines.clear(); exited = false; exitCode = Int.MIN_VALUE
+        val f = file(ctx)
+        try {
+            f.parentFile?.mkdirs()
+            f.writeText("")
+        } catch (e: Exception) { }
+        logFile = f
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        add("[Lama by Its2Pawan] Launch log $stamp")
+        add("Device: ${Build.MANUFACTURER} ${Build.MODEL} - Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+        add("ABI: ${Build.SUPPORTED_ABIS.joinToString(", ")}")
+        header.forEach { add(it) }
+    }
+
+    @Synchronized
+    fun add(line: String) {
+        val clean = line.trimEnd()
+        if (clean.isEmpty()) return
+        // The launch overlay callback and GameLauncher both report JVM
+        // lines; drop exact consecutive duplicates.
+        if (lines.lastOrNull() == clean) return
+        lines.add(clean)
+        while (lines.size > 600) lines.removeAt(0)
+        try { logFile?.appendText(clean + "\n") } catch (e: Exception) { }
+    }
+
+    @Synchronized
+    fun snapshot(): List<String> = lines.toList()
+
+    @Synchronized
+    fun markExited(code: Int) {
+        exited = true; exitCode = code
+        add("JVM exited with code $code")
+        diagnose().forEach { add(it) }
+        add("Tap Share log and send this file to Its2Pawan for a fix.")
+    }
+
+    // Plain-language diagnosis from the actual JVM output. Honest: this
+    // names the failing layer, it does not pretend the game rendered.
+    @Synchronized
+    fun diagnose(): List<String> {
+        val text = lines.joinToString("\n")
+        val out = mutableListOf<String>()
+        when {
+            text.contains("UnsatisfiedLinkError") || text.contains("no lwjgl") ||
+                text.contains("Failed to load library") ->
+                out.add("DIAGNOSIS: a native library failed to load (LWJGL/GLFW/GL4ES). " +
+                    "Check the UnsatisfiedLinkError line above for the exact .so name.")
+            text.contains("GLFW") && (text.contains("Failed") || text.contains("failed") ||
+                text.contains("error", ignoreCase = true)) ->
+                out.add("DIAGNOSIS: GLFW could not create a window. The Android GLFW port " +
+                    "needs a native window surface from the launcher process; Lama does " +
+                    "not have that in-process surface bridge yet, so the game window " +
+                    "cannot appear. This is the known missing piece, not a settings issue.")
+            text.contains("HeadlessException") || text.contains("awt", ignoreCase = true) &&
+                text.contains("Exception") ->
+                out.add("DIAGNOSIS: AWT/caciocavallo bridge failed. Check cacio jars in the " +
+                    "diagnostics header above (count must not be 0).")
+            text.contains("ClassNotFoundException") || text.contains("NoClassDefFoundError") ->
+                out.add("DIAGNOSIS: a Java class is missing from the classpath. The missing " +
+                    "class name is in the stack trace above; usually a library did not download.")
+            text.contains("OutOfMemoryError") ->
+                out.add("DIAGNOSIS: JVM ran out of memory. Lower RAM in Manage or close other apps.")
+            text.contains("Permission denied") || text.contains("error=13") ->
+                out.add("DIAGNOSIS: Android blocked executing the Java binary (W^X). " +
+                    "Reinstall the latest Lama APK so Java re-extracts to codeCacheDir.")
+            else ->
+                out.add("DIAGNOSIS: no known pattern matched. The last error lines above " +
+                    "are the real cause; share this log.")
+        }
+        return out
+    }
+
+    // True once the game itself reports a created window / GL context,
+    // so the log panel can auto-hide. Never faked: only real JVM lines.
+    @Synchronized
+    fun gameWindowReady(): Boolean {
+        if (exited) return false
+        return lines.any {
+            it.contains("OpenGL version") || it.contains("LWJGL version") ||
+                it.contains("Created: ") && it.contains("atlas", ignoreCase = true) ||
+                it.contains("Setting user:") || it.contains("Narrator library")
+        }
+    }
+}

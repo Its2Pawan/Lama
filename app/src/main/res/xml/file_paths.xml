@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths><external-files-path name="replays" path="replays/" /></paths>
+<paths>
+    <external-files-path name="replays" path="replays/" />
+    <files-path name="logs" path="logs/" />
+</paths>

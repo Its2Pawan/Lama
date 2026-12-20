@@ -44,21 +44,55 @@ object GameLauncher {
     /** Build classpath + args from version json and start the JVM process. */
     fun launch(ctx: Context, inst: Instance, major: Int, username: String,
                log: (String) -> Unit): Process? {
+        // Every line goes to the shared GameLog (visible on the game
+        // screen + saved to logs/latest.log) and to the launch overlay.
+        fun emit(line: String) { GameLog.add(line); log(line) }
+        val nativesPath = File(nativesDir(ctx), "lwjgl-3.3.3-natives/arm64-v8a")
+        val cacioJars = nativesDir(ctx).walkTopDown()
+            .filter { it.name.endsWith(".jar") }.toList()
+        GameLog.begin(ctx, listOf(
+            "Instance: ${inst.name} - Minecraft ${inst.version} - loader ${inst.loader} - Java $major - RAM ${inst.ramMb} MB - renderer ${inst.renderer}",
+            "Java bin: ${File(RuntimeManager.runtimeDir(ctx, major), "bin/java").absolutePath} " +
+                "exists=${File(RuntimeManager.runtimeDir(ctx, major), "bin/java").exists()}",
+            "LWJGL natives: ${nativesPath.absolutePath} exists=${nativesPath.exists()} " +
+                "libs=${nativesPath.list()?.sorted()?.joinToString(",") ?: "none"}",
+            "Renderer lib: libng_gl4es.so exists=${rendererReady(ctx)} in ${ctx.applicationInfo.nativeLibraryDir}",
+            "Caciocavallo jars: ${cacioJars.size} ${cacioJars.map { it.name }}",
+            "Surface bridge: NOT linked yet - JVM runs as a separate process, " +
+                "so GLFW has no Android window surface. If the game window does " +
+                "not appear, that bridge is the missing piece (see DIAGNOSIS on exit)."
+        ))
         val vDir = VersionManager.versionDir(ctx, inst.version)
         val vjson = JSONObject(File(vDir, "${inst.version}.json").readText())
         val mainClass = vjson.optString("mainClass", "net.minecraft.client.main.Main")
         val libDir = File(ctx.filesDir, "libraries")
         val cp = mutableListOf<String>()
         val libs = vjson.optJSONArray("libraries")
+        var missingLibs = 0
         if (libs != null) for (i in 0 until libs.length()) {
-            val a = libs.getJSONObject(i).optJSONObject("downloads")
+            val lib = libs.getJSONObject(i)
+            // Respect Mojang OS rules (treated as Linux/aarch64, like the
+            // mobile OpenJDK reports) instead of loading every OS variant.
+            val rules = lib.optJSONArray("rules")
+            if (rules != null) {
+                var allowed = false
+                for (r in 0 until rules.length()) {
+                    val rule = rules.getJSONObject(r)
+                    val osName = rule.optJSONObject("os")?.optString("name") ?: ""
+                    val match = osName.isEmpty() || osName == "linux"
+                    if (match) allowed = rule.optString("action") == "allow"
+                }
+                if (!allowed) continue
+            }
+            val a = lib.optJSONObject("downloads")
                 ?.optJSONObject("artifact") ?: continue
             val f = File(libDir, a.getString("path"))
-            if (f.exists()) cp.add(f.absolutePath)
+            if (f.exists()) cp.add(f.absolutePath) else missingLibs++
         }
+        if (missingLibs > 0) emit("WARNING: $missingLibs libraries missing on disk - game may crash with ClassNotFound")
         // caciocavallo AWT bridge jars (headless window toolkit for Android)
-        nativesDir(ctx).walkTopDown().filter { it.name.endsWith(".jar") }
-            .forEach { cp.add(it.absolutePath) }
+        cacioJars.forEach { cp.add(it.absolutePath) }
+        if (cacioJars.isEmpty()) emit("WARNING: no caciocavallo jars found - AWT bridge missing")
         cp.add(File(vDir, "${inst.version}.jar").absolutePath)
 
         val gameDir = File(ctx.filesDir, "instances/${inst.id}").apply { mkdirs() }
@@ -73,7 +107,13 @@ object GameLauncher {
             "-Djava.awt.headless=false",
             "-Dawt.toolkit=net.java.openjdk.cacio.ctc.CTCToolkit",
             "-Dcacio.managed.screensize=${1280}x${720}",
-            "-Duser.home=${gameDir.absolutePath}")
+            "-Duser.home=${gameDir.absolutePath}",
+            "-Dos.name=Linux", "-Dos.arch=aarch64")
+        val glLib = File(ctx.applicationInfo.nativeLibraryDir, "libng_gl4es.so")
+        if (glLib.exists()) cmd.add("-Dorg.lwjgl.opengl.libname=${glLib.absolutePath}")
+        val glfwLib = File(natives, "libglfw.so")
+        if (glfwLib.exists()) cmd.add("-Dorg.lwjgl.glfw.libname=${glfwLib.absolutePath}")
+        else emit("WARNING: libglfw.so not in LWJGL natives - GLFW window will fail")
         if (inst.jvmArgs.isNotBlank()) cmd.addAll(inst.jvmArgs.split(" ").filter { it.isNotBlank() })
         cmd.addAll(listOf("-cp", cp.joinToString(":"), mainClass,
             "--username", username.ifBlank { "Its2Pawan" },
@@ -84,7 +124,7 @@ object GameLauncher {
             "--uuid", "00000000-0000-0000-0000-000000000000",
             "--accessToken", "0", "--userType", "legacy",
             "--width", "1280", "--height", "720"))
-        log("Starting JVM: $javaBin -Xmx${inst.ramMb}M $mainClass (${cp.size} classpath entries)")
+        emit("Starting JVM: $javaBin -Xmx${inst.ramMb}M $mainClass (${cp.size} classpath entries)")
         val pb = ProcessBuilder(cmd).directory(gameDir).redirectErrorStream(true)
         pb.environment().apply {
             put("HOME", gameDir.absolutePath)
@@ -103,7 +143,7 @@ object GameLauncher {
         val p = try { pb.start() } catch (e: Exception) {
             // W^X fallback: run the PIE java binary through the system
             // linker, which is allowed to load it (error=13 workaround).
-            log("Direct java exec blocked (${e.message}) - retrying via /system/bin/linker64")
+            emit("Direct java exec blocked (${e.message}) - retrying via /system/bin/linker64")
             val linker = if (File("/system/bin/linker64").exists()) "/system/bin/linker64" else "/system/bin/linker"
             val cmd2 = mutableListOf(linker) + cmd
             ProcessBuilder(cmd2).directory(gameDir).redirectErrorStream(true)
@@ -111,12 +151,16 @@ object GameLauncher {
         }
         process = p
         Thread {
-            try { p.inputStream.bufferedReader().forEachLine { log(it) } }
-            catch (e: Exception) { log("JVM output ended: ${e.message}") }
-            log("JVM exited with code ${try { p.waitFor() } catch (e: Exception) { -1 }}")
+            try { p.inputStream.bufferedReader().forEachLine { emit(it) } }
+            catch (e: Exception) { emit("JVM output ended: ${e.message}") }
+            val code = try { p.waitFor() } catch (e: Exception) { -1 }
+            GameLog.markExited(code)
+            log("JVM exited with code $code - see game screen log / Share log")
         }.start()
         return p
     }
+
+    fun isAlive(): Boolean = try { process?.isAlive == true } catch (e: Exception) { false }
 
     fun stop() { try { process?.destroy() } catch (e: Exception) { }; process = null }
 }

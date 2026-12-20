@@ -151,6 +151,8 @@ fun App(store: Store) {
                                             launchSubtitle = "Minecraft ${inst.version} · ${inst.loader} · Java $major · ${inst.ramMb} MB · ${inst.renderer}"
                                             launchVisible = true; launchMinimized = false; launchRunning = true
                                             fun log(line: String) {
+                                                // Shared bus: same lines stay visible on the game screen.
+                                                com.itspawan.lama.core.GameLog.add(line)
                                                 scope.launch(Dispatchers.Main) { launchLog.add(line) }
                                             }
                                             fun step(i: Int, state: LaunchStepState, detail: String, frac: Float) {
@@ -262,6 +264,8 @@ fun App(store: Store) {
                                                         status = "Minecraft ${inst.version} starting with Java $major (Lama by Its2Pawan)."
                                                         store.ctx.startActivity(android.content.Intent(
                                                             store.ctx, GameActivity::class.java)
+                                                            .putExtra("instance_id", inst.id)
+                                                            .putExtra("title", "${inst.name} - Minecraft ${inst.version}")
                                                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                                                     }
                                                 } catch (e: CancellationException) {
