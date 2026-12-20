@@ -101,7 +101,8 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
         if (dlLabel.isNotEmpty()) Text(dlLabel, color = Color(0xFFCFE8FA), fontSize = 14.sp)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(bottom = 28.dp)) {
                 itemsIndexed(instances, key = { _, inst -> inst.id }) { i, inst ->
                     Panel {
                         // Name gets the full card width (no Surv/ival wrap);
@@ -143,7 +144,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                 if (versions.isEmpty()) CircularProgressIndicator()
                 val shown by remember(versions, filter, query) { derivedStateOf {
                     versions.filter { it.second == filter && it.first.contains(query, true) }.take(120) } }
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(shown, key = { it.first + it.second }) { (v, _) ->
                         Text(v, Modifier.fillMaxWidth().clickable {
                             instances.getOrNull(selected)?.let { it.version = v; persist() }
@@ -181,7 +182,8 @@ fun ModsScreen(inst: Instance?, persist: () -> Unit) {
             } }, Modifier.defaultMinSize(minHeight = 52.dp)) { Text("Search") }
         }
         Spacer(Modifier.height(10.dp)); Text(msg, color = Color(0xFFC2CED8))
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 24.dp)) {
             items(results, key = { it }) { r -> Panel { Text(r, fontSize = 15.sp, lineHeight = 20.sp) } }
         }
     }
@@ -206,7 +208,7 @@ fun ReplaysScreen(store: Store) {
         }
         Spacer(Modifier.height(12.dp))
         if (files.isEmpty()) Text("No replays yet. Recordings will appear here.", color = Color(0xFFC2CED8))
-        LazyVerticalGrid(GridCells.Adaptive(210.dp), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        LazyVerticalGrid(GridCells.Adaptive(210.dp), Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(files, key = { it.absolutePath }) { f: File ->
                 Panel {
@@ -235,7 +237,7 @@ fun ControlsScreen(store: Store) {
     var importText by remember { mutableStateOf("") }
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val canvasH = (maxHeight * 0.42f).coerceIn(150.dp, 300.dp)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Title("Controls", "Drag buttons to arrange. Export and import as JSON.")
         Box(Modifier.fillMaxWidth().height(canvasH).clip(RoundedCornerShape(18.dp))
             .background(Color(0xFF070B0E)).border(1.dp, Color(0xFF1E2A33), RoundedCornerShape(18.dp))) {
@@ -292,7 +294,8 @@ fun AccountsScreen(accounts: MutableList<Account>, selected: Int, onSelect: (Int
     var msg by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         Title("Accounts", "Local profiles work offline. Microsoft sign-in uses the official device-code flow.")
-        LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(accounts, key = { _, a -> a.id }) { i, a ->
                 Panel { Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
@@ -325,7 +328,7 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
         if (uri != null) onBg(uri.toString()) }
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onTheme(theme.copy(font = "Imported")) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Title("Settings", "Appearance changes apply instantly. No restart needed.")
         Panel {
             Text("Theme Studio", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(10.dp))
@@ -403,7 +406,7 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
 
 @Composable
 fun AboutScreen() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Title("About")
         Panel {
             Image(painterResource(R.drawable.lama_logo), "Lama logo", Modifier.size(110.dp))
@@ -489,7 +492,7 @@ fun ManageScreen(store: Store, instances: MutableList<Instance>, selected: Int, 
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Title("Manage", "Memory, storage and permissions for ${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}.")
 
         Panel {

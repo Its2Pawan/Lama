@@ -29,7 +29,7 @@ object RuntimeManager {
     fun status(ctx: Context, major: Int): String = when {
         isExtracted(ctx, major) -> "Ready (extracted): ${runtimeDir(ctx, major).absolutePath}"
         isBundled(ctx, major) -> "Bundled in APK - tap Extract to unpack Java $major."
-        else -> "Not in this APK build. New builds prepack Java 8/17/21 by default (scripts/fetch-runtime.sh) - update to the latest APK, or download a runtime archive in the Download screen and extract it here."
+        else -> "Java $major is not included in this APK yet, so the game cannot start. Fix: install the latest Lama build (Java 8/17/21 prepacked), then open Settings > Runtime and tap Extract. Or download a runtime archive from the Download screen."
     }
 
     /** First-run extraction of the prepacked JRE zip. Progress 0f..1f. */

@@ -63,7 +63,8 @@ fun FilesScreen(inst: Instance?) {
         Spacer(Modifier.height(8.dp))
         if (entries.isEmpty()) Text("Empty folder. Use the Download screen to add files by link.",
             color = Color(0xFFC2CED8), fontSize = 15.sp)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 24.dp)) {
             items(entries, key = { it.first.absolutePath }) { (f, size) ->
                 Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -118,7 +119,7 @@ fun DownloadScreen(inst: Instance?) {
     var progress by remember { mutableFloatStateOf(-1f) }
     var label by remember { mutableStateOf("") }
     val folders = listOf("mods", "resourcepacks", "shaderpacks", "saves", "downloads", "runtime")
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Title("Download by link",
             "Paste a direct file URL, like curl. Resume and SHA-1 check included. " +
             "Only download mods/files you have the right to use.")

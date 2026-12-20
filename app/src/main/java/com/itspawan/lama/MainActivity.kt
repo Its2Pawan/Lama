@@ -73,9 +73,9 @@ fun App(store: Store) {
                 BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
                     val compact = maxHeight < 430.dp
                     val railWidth = when {
-                        maxWidth < 640.dp -> 72.dp
-                        compact -> 84.dp
-                        else -> 96.dp
+                        maxWidth < 640.dp -> 86.dp
+                        compact -> 94.dp
+                        else -> 106.dp
                     }
                     val pad = if (compact) 12.dp else 20.dp
                     Row(Modifier.fillMaxSize()) {
@@ -127,7 +127,7 @@ fun NavRail(current: Screen, railWidth: Dp, compact: Boolean, onPick: (Screen) -
     Column(
         Modifier.width(railWidth).fillMaxHeight().background(Color(0xFF050505))
             .verticalScroll(rememberScrollState())
-            .padding(vertical = if (compact) 8.dp else 14.dp),
+            .padding(top = if (compact) 10.dp else 16.dp, bottom = if (compact) 8.dp else 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Image(painterResource(R.drawable.lama_logo), "Lama logo",
@@ -135,11 +135,11 @@ fun NavRail(current: Screen, railWidth: Dp, compact: Boolean, onPick: (Screen) -
         Spacer(Modifier.height(if (compact) 8.dp else 14.dp))
         Screen.entries.forEach { s ->
             val active = s == current
-            val scale by animateFloatAsState(if (active) 1.06f else 1f,
+            val scale by animateFloatAsState(if (active) 1.02f else 1f,
                 spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
                 label = "nav")
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
@@ -151,7 +151,7 @@ fun NavRail(current: Screen, railWidth: Dp, compact: Boolean, onPick: (Screen) -
             ) {
                 Icon(NavIcons[s]!!, s.label, Modifier.size(if (compact) 21.dp else 24.dp),
                     tint = if (active) MaterialTheme.colorScheme.primary else Color(0xFFC2CED8))
-                Text(s.label, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1,
+                Text(s.label, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                     color = if (active) Color.White else Color(0xFFC2CED8))
@@ -212,16 +212,17 @@ fun Onboarding(done: () -> Unit) {
 @Composable
 fun PlayScreen(inst: Instance?, account: Account?, status: String, compact: Boolean, onPlay: () -> Unit) {
     // Scrollable column: nothing clips on ~360dp-high landscape phones.
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) {
+        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = if (compact) 56.dp else 76.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.lama_logo), "Lama logo",
-                Modifier.size(if (compact) 48.dp else 72.dp))
+                Modifier.size(if (compact) 52.dp else 68.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(Brand.LAUNCHER_NAME,
-                    style = if (compact) MaterialTheme.typography.headlineMedium
-                            else MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    fontSize = if (compact) 28.sp else 34.sp,
+                    lineHeight = if (compact) 34.sp else 40.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    overflow = TextOverflow.Ellipsis)
                 Text("Minecraft Java Edition, anywhere.", color = Color(0xFFC2CED8), fontSize = 15.sp)
             }
         }

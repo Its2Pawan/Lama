@@ -47,16 +47,29 @@ class Store(val ctx: Context) {
             ?: ControlsJson.defaults().toMutableList()
 
     fun saveTheme(t: ThemePreset) = prefs.edit().putString("theme", themeToJson(t)).apply()
-    fun loadTheme(): ThemePreset = prefs.getString("theme", null)?.let { themeFromJson(it) } ?: ThemePreset()
+    fun loadTheme(): ThemePreset {
+        val saved = prefs.getString("theme", null)?.let { themeFromJson(it) } ?: return ThemePreset()
+        // One-time fix: older builds defaulted to blue (Midnight Sky).
+        // Reset that old default to Lama Violet once; a later user choice
+        // of blue in Theme Studio is kept (flag is already set by then).
+        if (!prefs.getBoolean("theme_violet_default_v2", false)) {
+            prefs.edit().putBoolean("theme_violet_default_v2", true).apply()
+            if (saved.accent == 0xFF2E9BE6 && saved.name in listOf("Midnight Sky", "Default")) {
+                val fixed = saved.copy(name = "Lama Violet", accent = 0xFF9B30FF)
+                saveTheme(fixed); return fixed
+            }
+        }
+        return saved
+    }
     fun themeToJson(t: ThemePreset) = JSONObject().apply {
         put("name", t.name); put("accent", t.accent); put("bg", t.background); put("surface", t.surface)
         put("corner", t.corner); put("blur", t.blur.toDouble()); put("dim", t.dim.toDouble())
         put("font", t.font); put("scale", t.uiScale.toDouble()); put("anim", t.animSpeed.toDouble())
     }.toString()
     fun themeFromJson(s: String): ThemePreset { val o = JSONObject(s); return ThemePreset(
-        o.optString("name", "Midnight Sky"), o.optLong("accent", 0xFF2E9BE6), o.optLong("bg", 0xFF000000),
+        o.optString("name", "Lama Violet"), o.optLong("accent", 0xFF9B30FF), o.optLong("bg", 0xFF000000),
         o.optLong("surface", 0xFF0B0B0B), o.optInt("corner", 18), o.optDouble("blur", 0.4).toFloat(),
-        o.optDouble("dim", 0.55).toFloat(), o.optString("font", "Default"),
+        o.optDouble("dim", 0.55).toFloat(), o.optString("font", "Lama Body"),
         o.optDouble("scale", 1.0).toFloat(), o.optDouble("anim", 1.0).toFloat()) }
 
     /** Replay mic-mix toggle (needs RECORD_AUDIO, asked in Manage screen). */
@@ -90,7 +103,7 @@ class Store(val ctx: Context) {
         val major = if (inst.java == "Auto") JavaPicker.javaFor(inst.version) else inst.java.toIntOrNull() ?: 21
         val status = runtimeStatus(major)
         return if (status.startsWith("Ready")) "Launching ${inst.name} (${inst.version}) with Java $major, ${inst.renderer} renderer, ${inst.ramMb} MB RAM."
-        else "Java $major is prepacked in new Lama builds. $status"
+        else status
     }
 }
 
