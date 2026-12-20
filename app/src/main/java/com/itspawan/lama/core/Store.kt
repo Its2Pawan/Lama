@@ -18,7 +18,7 @@ class Store(val ctx: Context) {
         list.forEach { arr.put(JSONObject().apply {
             put("id", it.id); put("name", it.name); put("version", it.version); put("java", it.java)
             put("renderer", it.renderer); put("ram", it.ramMb); put("args", it.jvmArgs)
-            put("scale", it.resolutionScale); put("pinned", it.pinned); put("play", it.playMinutes); put("loader", it.loader)
+            put("scale", it.resolutionScale); put("pinned", it.pinned); put("play", it.playMinutes); put("loader", it.loader); put("controls", it.controlProfile)
         }) }
         prefs.edit().putString("instances", arr.toString()).apply()
     }
@@ -28,7 +28,7 @@ class Store(val ctx: Context) {
         for (i in 0 until arr.length()) { val o = arr.getJSONObject(i)
             out += Instance(o.optString("id"), o.optString("name"), o.optString("version"), o.optString("java", "Auto"),
                 o.optString("renderer", "Auto"), o.optInt("ram", 2048), o.optString("args"), o.optInt("scale", 100),
-                o.optBoolean("pinned"), o.optLong("play"), o.optString("loader", "Vanilla")) }
+                o.optBoolean("pinned"), o.optLong("play"), o.optString("loader", "Vanilla"), o.optString("controls")) }
         return out.ifEmpty { mutableListOf(Instance()) }
     }
     fun saveAccounts(list: List<Account>) {
@@ -45,6 +45,25 @@ class Store(val ctx: Context) {
     fun loadControls(): MutableList<ControlButton> =
         prefs.getString("controls", null)?.let { ControlsJson.import(it).toMutableList() }?.ifEmpty { null }
             ?: ControlsJson.defaults().toMutableList()
+
+    /** Control profiles: list of profile JSON + active profile id. Migrates old single layout. */
+    fun saveProfiles(list: List<ControlProfile>, activeId: String) {
+        val arr = JSONArray(); list.forEach { arr.put(JSONObject(ControlsJson.exportProfile(it)).put("pid", it.id)) }
+        prefs.edit().putString("control_profiles", arr.toString()).putString("control_active", activeId).apply()
+    }
+    fun loadProfiles(): MutableList<ControlProfile> {
+        val raw = prefs.getString("control_profiles", null)
+        if (raw != null) {
+            val arr = JSONArray(raw); val out = mutableListOf<ControlProfile>()
+            for (i in 0 until arr.length()) { val o = arr.getJSONObject(i)
+                ControlsJson.importProfile(o.toString())?.let { prof ->
+                    out += prof.copy(id = o.optString("pid").ifEmpty { prof.id }) } }
+            if (out.isNotEmpty()) return out
+        }
+        return mutableListOf(ControlProfile(name = "Default", buttons = loadControls()))
+    }
+    var activeProfileId: String? get() = prefs.getString("control_active", null)
+        set(v) = prefs.edit().putString("control_active", v).apply()
 
     fun saveTheme(t: ThemePreset) = prefs.edit().putString("theme", themeToJson(t)).apply()
     fun loadTheme(): ThemePreset {

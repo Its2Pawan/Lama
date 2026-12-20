@@ -391,65 +391,6 @@ fun ReplaysScreen(store: Store) {
 }
 
 @Composable
-fun ControlsScreen(store: Store) {
-    val buttons = remember { mutableStateListOf<ControlButton>().apply { addAll(store.loadControls()) } }
-    var selected by remember { mutableStateOf<String?>(null) }
-    val clipboard = LocalClipboardManager.current
-    var importText by remember { mutableStateOf("") }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val canvasH = (maxHeight * 0.42f).coerceIn(150.dp, 300.dp)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Title("Controls", "Drag buttons to arrange. Export and import as JSON.")
-        Box(Modifier.fillMaxWidth().height(canvasH).clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF070B0E)).border(1.dp, Color(0xFF1E2A33), RoundedCornerShape(18.dp))) {
-            buttons.forEach { b ->
-                var x by remember(b.id) { mutableFloatStateOf(b.x) }
-                var y by remember(b.id) { mutableFloatStateOf(b.y) }
-                val bw = if (b.shape == "hotbar" || b.shape == "mousepad") b.size else b.size / 2
-                val bh = if (b.shape == "hotbar") 34f else if (b.shape == "mousepad") b.size * 0.55f else b.size / 2
-                Box(Modifier.offset(x.dp / 2, y.dp / 2).size(bw.dp, bh.dp)
-                    .clip(if (b.shape == "square") RoundedCornerShape(10.dp) else CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = b.opacity))
-                    .border(2.dp, if (selected == b.id) Color.White else Color.Transparent,
-                        if (b.shape == "square") RoundedCornerShape(10.dp) else CircleShape)
-                    .pointerInput(b.id) { detectDragGestures { _, drag ->
-                        x = (x + drag.x / density).coerceIn(0f, 1400f); y = (y + drag.y / density).coerceIn(0f, 560f)
-                        b.x = x; b.y = y; selected = b.id
-                    } },
-                    contentAlignment = Alignment.Center) {
-                    Text(b.label, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Button(onClick = { store.saveControls(buttons) }, Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Save layout") }
-            OutlinedButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(ControlsJson.export(buttons))) }) { Text("Copy export JSON") }
-            OutlinedButton(onClick = { buttons.clear(); buttons.addAll(ControlsJson.defaults()) }) { Text("Reset") }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(importText, { importText = it }, label = { Text("Paste controls JSON to import") }, modifier = Modifier.weight(1f))
-            Button(onClick = { val imp = ControlsJson.import(importText)
-                if (imp.isNotEmpty()) { buttons.clear(); buttons.addAll(imp); store.saveControls(buttons) } }) { Text("Import") }
-        }
-        selected?.let { id -> buttons.firstOrNull { it.id == id }?.let { b ->
-            Spacer(Modifier.height(10.dp))
-            Text("${b.label} · key ${b.key} · opacity ${(b.opacity * 100).toInt()}% · size ${b.size.toInt()}",
-                color = Color(0xFFC2CED8))
-            var op by remember(b.id) { mutableFloatStateOf(b.opacity) }
-            Slider(op, { op = it; b.opacity = it }, valueRange = 0.1f..1f,
-                onValueChangeFinished = { store.saveControls(buttons) })
-            var sz by remember(b.id) { mutableFloatStateOf(b.size) }
-            Slider(sz, { sz = it; b.size = it }, valueRange = 36f..340f,
-                onValueChangeFinished = { store.saveControls(buttons) })
-        } }
-    }
-    }
-}
-
-@Composable
 fun AccountsScreen(accounts: MutableList<Account>, selected: Int, onSelect: (Int) -> Unit, persist: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
