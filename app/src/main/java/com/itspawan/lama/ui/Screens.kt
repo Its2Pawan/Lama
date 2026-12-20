@@ -75,40 +75,32 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
         versionMsg = if (versions.isEmpty()) "Could not load versions. Check internet and tap Refresh."
                      else "${versions.size} versions loaded"
     }
-    Column(Modifier.fillMaxSize()) {
-        Text("Instances", fontWeight = FontWeight.Bold, fontSize = 22.sp)
-        Text("Each instance has its own game directory, mods and settings.", color = Color(0xFFC2CED8), fontSize = 13.sp)
-        Spacer(Modifier.height(6.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Button(onClick = { instances.add(Instance(name = "Instance ${instances.size + 1}")); persist() },
-                modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
-                Icon(Icons.Default.Add, null); Text("New instance") }
-            val selInst = instances.getOrNull(selected)
-            Button(onClick = {
-                val v = selInst?.version ?: return@Button
-                scope.launch(Dispatchers.IO) {
-                    val result = VersionManager.install(ctx, v) { pr ->
-                        scope.launch(Dispatchers.Main) { dlProgress = pr.fraction; dlLabel = pr.label }
-                    }
-                    withContext(Dispatchers.Main) { dlLabel = result; dlProgress = -1f }
-                }
-            }, enabled = selInst != null && dlProgress < 0, modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
-                Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp))
-                Text(if (selInst != null && VersionManager.isInstalled(ctx, selInst.version))
-                    "Re-download ${selInst.version}" else "Download ${selInst?.version ?: ""}")
+    val selInst = instances.getOrNull(selected)
+    fun startDownload() {
+        val v = selInst?.version ?: return
+        scope.launch(Dispatchers.IO) {
+            val result = VersionManager.install(ctx, v) { pr ->
+                scope.launch(Dispatchers.Main) { dlProgress = pr.fraction; dlLabel = pr.label }
             }
-            if (selInst != null) Text(
-                if (VersionManager.isInstalled(ctx, selInst.version)) "${selInst.version} installed (SHA-1 verified)"
-                else "${selInst.version} not downloaded yet - pick a version in the side bar",
-                color = Color(0xFFC2CED8), fontSize = 14.sp,
-                modifier = Modifier.padding(top = 10.dp))
+            withContext(Dispatchers.Main) { dlLabel = result; dlProgress = -1f }
         }
-        if (dlProgress >= 0f) {
-            Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(progress = { dlProgress }, Modifier.fillMaxWidth())
+    }
+    Column(Modifier.fillMaxSize()) {
+        // Compact header on top; Versions panel starts right below it so
+        // the whole panel (title + download buttons + list) stays visible.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Instances", fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                Text("Each instance has its own game directory, mods and settings.",
+                    color = Color(0xFFC2CED8), fontSize = 13.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            Button(onClick = { instances.add(Instance(name = "Instance ${instances.size + 1}")); persist() },
+                modifier = Modifier.height(38.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)) {
+                Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Text(" New instance", fontSize = 13.sp) }
         }
-        if (dlLabel.isNotEmpty()) Text(dlLabel, color = Color(0xFFCFE8FA), fontSize = 14.sp)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.weight(1f).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 28.dp)) {
@@ -154,6 +146,34 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                     IconButton(onClick = { refreshVersions++ }) {
                         Icon(Icons.Default.Refresh, "Refresh versions") }
                 }
+                // Small Download / Re-download buttons, side by side in the panel.
+                val selInstalled = selInst != null && VersionManager.isInstalled(ctx, selInst.version)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = { startDownload() },
+                        enabled = selInst != null && !selInstalled && dlProgress < 0,
+                        modifier = Modifier.weight(1f).height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                        Icon(Icons.Default.Download, null, Modifier.size(16.dp))
+                        Text(" Download", fontSize = 12.sp, maxLines = 1) }
+                    OutlinedButton(onClick = { startDownload() },
+                        enabled = selInstalled && dlProgress < 0,
+                        modifier = Modifier.weight(1f).height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
+                        Text(" Re-download", fontSize = 12.sp, maxLines = 1) }
+                }
+                if (selInst != null) Text(
+                    if (selInstalled) "${selInst.version} installed (SHA-1 verified)"
+                    else "${selInst.version} not downloaded yet - tap Download",
+                    color = Color(0xFFC2CED8), fontSize = 12.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                if (dlProgress >= 0f) {
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(progress = { dlProgress }, Modifier.fillMaxWidth())
+                }
+                if (dlLabel.isNotEmpty()) Text(dlLabel, color = Color(0xFFCFE8FA),
+                    fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
                 // Mod loader selector for the selected instance (persisted).
                 Text("Mod loader", color = Color(0xFFC2CED8), fontSize = 13.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()),

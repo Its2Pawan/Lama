@@ -136,8 +136,9 @@ fun App(store: Store) {
                                     fadeOut(tween(140))
                             }, label = "screen") { s ->
                                 when (s) {
-                                    Screen.Play -> PlayScreen(instances.getOrNull(selected), accounts.getOrNull(account), status, compact,
-                                        preparing, prepLabel, prepProgress) {
+                                    Screen.Play -> PlayScreen(store, instances, selected, { selected = it; persist() },
+                                        accounts, account, { account = it; persist() }, { persist() },
+                                        status, compact, preparing, prepLabel, prepProgress) {
                                         val inst = instances.getOrNull(selected)
                                         if (inst == null) { status = "Create an instance first." }
                                         else if (!launchRunning) {
@@ -450,9 +451,15 @@ fun Onboarding(done: () -> Unit) {
 }
 
 @Composable
-fun PlayScreen(inst: Instance?, account: Account?, status: String, compact: Boolean,
+fun PlayScreen(store: Store, instances: List<Instance>, selected: Int,
+               onSelectInstance: (Int) -> Unit,
+               accounts: List<Account>, accountIdx: Int,
+               onSelectAccount: (Int) -> Unit, persist: () -> Unit,
+               status: String, compact: Boolean,
                preparing: Boolean = false, prepLabel: String = "", prepProgress: Float = -1f,
                onPlay: () -> Unit) {
+    val inst = instances.getOrNull(selected)
+    val account = accounts.getOrNull(accountIdx)
     // Scrollable column: nothing clips on ~360dp-high landscape phones.
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = if (compact) 56.dp else 76.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -494,6 +501,49 @@ fun PlayScreen(inst: Instance?, account: Account?, status: String, compact: Bool
                     shape = RoundedCornerShape(18.dp)) {
                     Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp))
                     Text(if (preparing) "PREPARING" else "PLAY", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        // Interface (instance) + profile (account) + controls preset selection,
+        // right on Play so nothing needs a trip to another screen before PLAY.
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
+            border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text("Interface & preset", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("Interface (instance)", color = Color(0xFFC2CED8), fontSize = 13.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    instances.forEachIndexed { i, it2 ->
+                        FilterChip(selected = i == selected, onClick = { onSelectInstance(i) },
+                            label = { Text("${it2.name} · ${it2.version}", fontSize = 13.sp, maxLines = 1) },
+                            modifier = Modifier.height(36.dp)) }
+                }
+                Text("Profile (account)", color = Color(0xFFC2CED8), fontSize = 13.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    accounts.forEachIndexed { i, acc ->
+                        FilterChip(selected = i == accountIdx, onClick = { onSelectAccount(i) },
+                            label = { Text("${acc.username} (${acc.type})", fontSize = 13.sp, maxLines = 1) },
+                            modifier = Modifier.height(36.dp)) }
+                }
+                Text("Controls preset", color = Color(0xFFC2CED8), fontSize = 13.sp)
+                val profiles = remember(inst?.id) { store.loadProfiles() }
+                var presetTick by remember { mutableIntStateOf(0) }
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    profiles.forEach { prof ->
+                        val isPreset = inst?.controlProfile == prof.id ||
+                            (inst?.controlProfile.isNullOrEmpty() && store.activeProfileId == prof.id)
+                        FilterChip(selected = isPreset, onClick = {
+                            inst?.controlProfile = prof.id
+                            store.activeProfileId = prof.id
+                            persist(); presetTick++
+                        }, label = { Text(prof.name, fontSize = 13.sp, maxLines = 1) },
+                            modifier = Modifier.height(36.dp)) }
+                    // presetTick read so the row recomposes after a tap
+                    if (presetTick < 0) Text("")
                 }
             }
         }

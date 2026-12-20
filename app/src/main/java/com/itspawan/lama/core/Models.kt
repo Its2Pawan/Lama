@@ -4,7 +4,7 @@ package com.itspawan.lama.core
 object Brand {
     const val LAUNCHER_NAME = "Lama"
     const val AUTHOR = "Its2Pawan"
-    const val VERSION = "1.3.2"
+    const val VERSION = "1.3.3"
 }
 
 data class Instance(
@@ -208,8 +208,8 @@ object ControlsJson {
         val out = mutableListOf<ControlButton>()
         Regex("""\{[^}]+\}""").findAll(json).forEach { m ->
             val s = m.value
-            fun str(k: String) = Regex(""""$k"\\s*:\\s*"([^"]*)"""").find(s)?.groupValues?.get(1) ?: ""
-            fun num(k: String, d: Float) = Regex(""""$k"\\s*:\\s*([0-9.]+)""").find(s)?.groupValues?.get(1)?.toFloatOrNull() ?: d
+            fun str(k: String) = Regex(""""$k"\s*:\s*"([^"]*)"""").find(s)?.groupValues?.get(1) ?: ""
+            fun num(k: String, d: Float) = Regex(""""$k"\s*:\s*([0-9.]+)""").find(s)?.groupValues?.get(1)?.toFloatOrNull() ?: d
             if (str("label").isNotEmpty()) {
                 val shape = str("shape").ifEmpty { "round" }
                 val type = str("type").ifEmpty { when (shape) {
@@ -221,30 +221,48 @@ object ControlsJson {
         }
         return out
     }
-    // Pojav-style default layout (clean-room): joystick left, actions right,
-    // hotbar bottom-centre, mouse-pad area centre-right for camera/look.
+    // Pojav-style default layout (clean-room, own positions/code): joystick
+    // bottom-left with a compact WASD cluster above it, look pad centre,
+    // action cluster bottom-right, hotbar bottom-centre, utility row on top.
+    // Extra useful buttons included by default: F5 camera, F3 debug,
+    // F2 screenshot, Tab player list, Drop (Q), Swap hand (F), Sprint toggle.
     fun defaults(): List<ControlButton> = listOf(
-        ControlButton("joy", "Move", "WASD", 40f, 250f, 150f, 0.65f, "joystick", "joystick"),
-        ControlButton("w", "W", "W", 105f, 170f, 56f, 0.7f),
-        ControlButton("a", "A", "A", 40f, 240f, 56f, 0.7f),
-        ControlButton("s", "S", "S", 105f, 310f, 56f, 0.7f),
-        ControlButton("d", "D", "D", 170f, 240f, 56f, 0.7f),
-        ControlButton("pad", "Look", "MOUSE", 430f, 90f, 260f, 0.25f, "mousepad", "mousepad"),
-        ControlButton("jump", "Jump", "SPACE", 760f, 300f, 84f),
-        ControlButton("sneak", "Sneak", "SHIFT", 660f, 340f, 68f, type = "toggle", toggle = true),
-        ControlButton("sprint", "Sprint", "CTRL", 660f, 250f, 68f, type = "toggle", toggle = true),
-        ControlButton("attack", "Hit", "MOUSE_LEFT", 760f, 190f, 72f),
-        ControlButton("use", "Use", "MOUSE_RIGHT", 850f, 260f, 72f),
-        ControlButton("inv", "Bag", "E", 850f, 50f, 60f, 0.85f, "square"),
-        ControlButton("chat", "Chat", "T", 770f, 50f, 60f, 0.85f, "square"),
-        ControlButton("pause", "II", "ESC", 40f, 40f, 52f, 0.85f, "square"),
-        ControlButton("hotbar", "Hotbar", "1-9", 300f, 420f, 320f, 0.9f, "hotbar", "hotbar"),
-        ControlButton("drop", "Drop", "Q", 560f, 340f, 56f),
-        ControlButton("swap", "Swap", "F", 850f, 130f, 56f, 0.85f, "square"),
-        ControlButton("f3", "F3", "F3", 690f, 50f, 52f, 0.85f, "square"),
-        ControlButton("dpad", "D-Pad", "ARROWS", 40f, 90f, 120f, 0.6f, "square", "dpad"),
-        ControlButton("scroll", "Scroll", "WHEEL", 900f, 180f, 56f, 0.8f, "square", "scroll")
+        // Movement: joystick + compact WASD alternative above it
+        ControlButton("joy", "Move", "WASD", 36f, 300f, 150f, 0.65f, "joystick", "joystick"),
+        ControlButton("w", "W", "W", 92f, 138f, 48f, 0.7f),
+        ControlButton("a", "A", "A", 36f, 194f, 48f, 0.7f),
+        ControlButton("s", "S", "S", 92f, 250f, 48f, 0.7f),
+        ControlButton("d", "D", "D", 148f, 194f, 48f, 0.7f),
+        // Camera / look area (behind the action buttons)
+        ControlButton("pad", "Look", "MOUSE", 380f, 80f, 300f, 0.25f, "mousepad", "mousepad"),
+        // Action cluster bottom-right
+        ControlButton("jump", "Jump", "SPACE", 736f, 300f, 88f),
+        ControlButton("sneak", "Sneak", "SHIFT", 640f, 336f, 68f, type = "toggle", toggle = true),
+        ControlButton("sprint", "Sprint", "CTRL", 640f, 252f, 68f, type = "toggle", toggle = true),
+        ControlButton("attack", "Hit", "MOUSE_LEFT", 736f, 196f, 72f),
+        ControlButton("use", "Use", "MOUSE_RIGHT", 828f, 252f, 72f),
+        ControlButton("drop", "Drop", "Q", 548f, 344f, 56f),
+        ControlButton("swap", "Swap", "F", 860f, 100f, 56f, 0.85f, "square"),
+        ControlButton("scroll", "Scroll", "WHEEL", 924f, 180f, 56f, 0.8f, "square", "scroll"),
+        // Top utility row: pause left; screenshot/debug/camera/tab/chat/bag right
+        ControlButton("pause", "II", "ESC", 24f, 36f, 52f, 0.85f, "square"),
+        ControlButton("f2", "F2", "F2", 560f, 36f, 52f, 0.85f, "square"),
+        ControlButton("f3", "F3", "F3", 620f, 36f, 52f, 0.85f, "square"),
+        ControlButton("f5", "F5", "F5", 680f, 36f, 52f, 0.85f, "square"),
+        ControlButton("tab", "Tab", "TAB", 740f, 36f, 52f, 0.85f, "square"),
+        ControlButton("chat", "Chat", "T", 800f, 36f, 52f, 0.85f, "square"),
+        ControlButton("inv", "Bag", "E", 860f, 36f, 52f, 0.85f, "square"),
+        // Hotbar bottom-centre
+        ControlButton("hotbar", "Hotbar", "1-9", 320f, 428f, 360f, 0.9f, "hotbar", "hotbar")
     )
+
+    // Buttons added to an existing saved "Default" profile by the one-time
+    // migration in Store.loadProfiles (user positions/custom edits are kept;
+    // only missing extra buttons are appended, and only once).
+    val EXTRA_DEFAULT_IDS = setOf("f5", "f3", "f2", "tab", "drop", "swap", "sprint")
+    fun extraDefaults(): List<ControlButton> = defaults().filter { it.id in EXTRA_DEFAULT_IDS }
+
     val KEYS = listOf("W","A","S","D","SPACE","SHIFT","CTRL","ALT","E","Q","F","R","T","TAB","ESC",
-        "1","2","3","4","5","6","7","8","9","F3","F5","MOUSE_LEFT","MOUSE_RIGHT","MOUSE","WASD","ARROWS","WHEEL")
+        "1","2","3","4","5","6","7","8","9","F1","F2","F3","F4","F5","F6","F7","F8",
+        "MOUSE_LEFT","MOUSE_RIGHT","MOUSE","WASD","ARROWS","WHEEL")
 }

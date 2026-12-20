@@ -57,14 +57,32 @@ class Store(val ctx: Context) {
     }
     fun loadProfiles(): MutableList<ControlProfile> {
         val raw = prefs.getString("control_profiles", null)
+        var out: MutableList<ControlProfile>? = null
         if (raw != null) {
-            val arr = JSONArray(raw); val out = mutableListOf<ControlProfile>()
+            val arr = JSONArray(raw); val parsed = mutableListOf<ControlProfile>()
             for (i in 0 until arr.length()) { val o = arr.getJSONObject(i)
                 ControlsJson.importProfile(o.toString())?.let { prof ->
-                    out += prof.copy(id = o.optString("pid").ifEmpty { prof.id }) } }
-            if (out.isNotEmpty()) return out
+                    parsed += prof.copy(id = o.optString("pid").ifEmpty { prof.id }) } }
+            if (parsed.isNotEmpty()) out = parsed
         }
-        return mutableListOf(ControlProfile(name = "Default", buttons = loadControls()))
+        val profiles = out ?: mutableListOf(ControlProfile(name = "Default", buttons = loadControls()))
+        migrateDefaultExtras(profiles)
+        return profiles
+    }
+
+    // One-time migration: existing saved "Default" profile gets the new
+    // extra buttons (F5/F3/F2/Tab/Drop/Swap/Sprint) appended if missing.
+    // User positions and other profiles are untouched; the flag stops the
+    // buttons coming back if the user deletes them later.
+    private fun migrateDefaultExtras(profiles: MutableList<ControlProfile>) {
+        if (prefs.getBoolean("controls_extra_v2", false)) return
+        prefs.edit().putBoolean("controls_extra_v2", true).apply()
+        val def = profiles.firstOrNull { it.name == "Default" } ?: return
+        val have = def.buttons.map { it.id }.toSet()
+        val missing = ControlsJson.extraDefaults().filter { it.id !in have }
+        if (missing.isEmpty()) return
+        def.buttons.addAll(missing)
+        saveProfiles(profiles, activeProfileId ?: def.id)
     }
     var activeProfileId: String? get() = prefs.getString("control_active", null)
         set(v) = prefs.edit().putString("control_active", v).apply()
