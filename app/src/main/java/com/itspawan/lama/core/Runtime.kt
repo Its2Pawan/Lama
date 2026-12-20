@@ -24,8 +24,10 @@ object RuntimeManager {
     // error=13 Permission denied on targetSdk 29+. codeCacheDir is the
     // directory Android reserves for executable code.
     fun runtimeDir(ctx: Context, major: Int) = File(ctx.codeCacheDir, "runtimes/jre$major")
-    /** chmod +x recursively on bin/*, lib/*.so and every .so (zip extract
-     *  drops unix permissions, so bin/java is not executable otherwise). */
+    // chmod +x recursively on bin files and every .so (zip extract
+    // drops unix permissions, so bin/java is not executable otherwise).
+    // NOTE: line comments only here - a slash-star inside a Kotlin block
+    // comment nests and leaves the comment unclosed (broke builds 17/18).
     fun fixPermissions(dir: File) {
         if (!dir.exists()) return
         dir.walkTopDown().forEach { f ->
