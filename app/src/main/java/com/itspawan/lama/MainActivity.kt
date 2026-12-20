@@ -26,6 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.itspawan.lama.core.*
 import com.itspawan.lama.ui.*
 
@@ -53,6 +56,31 @@ fun App(store: Store) {
     var selected by remember { mutableIntStateOf(0) }
     var account by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf("") }
+    // Automatic Java unpack: progress shown, never a manual Extract step.
+    var prepLabel by remember { mutableStateOf("") }
+    var prepProgress by remember { mutableFloatStateOf(-1f) }
+    var preparing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // First launch: unpack every bundled Java (8/17/21) automatically.
+    LaunchedEffect(Unit) {
+        val pending = withContext(Dispatchers.IO) { RuntimeManager.pendingMajors(store.ctx) }
+        if (pending.isEmpty()) return@LaunchedEffect
+        preparing = true
+        pending.forEachIndexed { i, major ->
+            prepLabel = "Preparing Java $major automatically (one time, ${i + 1}/${pending.size})..."
+            prepProgress = 0f
+            withContext(Dispatchers.IO) {
+                RuntimeManager.ensureReady(store.ctx, major) { frac, label ->
+                    scope.launch(Dispatchers.Main) {
+                        prepProgress = (i + frac) / pending.size; prepLabel = label
+                    }
+                }
+            }
+        }
+        preparing = false; prepProgress = -1f
+        prepLabel = ""
+        status = "Java ready. Press PLAY."
+    }
     var bgUri by remember { mutableStateOf(store.bgImage) }
 
     fun persist() { store.saveInstances(instances); store.saveAccounts(accounts); store.saveTheme(theme) }
@@ -88,10 +116,26 @@ fun App(store: Store) {
                                     fadeOut(tween(140))
                             }, label = "screen") { s ->
                                 when (s) {
-                                    Screen.Play -> PlayScreen(instances.getOrNull(selected), accounts.getOrNull(account), status, compact) {
+                                    Screen.Play -> PlayScreen(instances.getOrNull(selected), accounts.getOrNull(account), status, compact,
+                                        preparing, prepLabel, prepProgress) {
                                         val inst = instances.getOrNull(selected)
-                                        status = if (inst == null) "Create an instance first." else store.launchCheck(inst)
-                                        store.log = store.log + "\n[${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}] $status"
+                                        if (inst == null) { status = "Create an instance first." }
+                                        else if (!preparing) {
+                                            // PLAY auto-unpacks the needed Java first, with progress.
+                                            preparing = true
+                                            scope.launch {
+                                                val major = if (inst.java == "Auto") JavaPicker.javaFor(inst.version)
+                                                    else inst.java.toIntOrNull() ?: 21
+                                                val ready = withContext(Dispatchers.IO) {
+                                                    RuntimeManager.ensureReady(store.ctx, major) { frac, label ->
+                                                        scope.launch(Dispatchers.Main) { prepProgress = frac; prepLabel = label }
+                                                    }
+                                                }
+                                                preparing = false; prepProgress = -1f; prepLabel = ""
+                                                status = if (ready) store.launchCheck(inst) else store.runtimeStatus(major)
+                                                store.log = store.log + "\n[${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}] $status"
+                                            }
+                                        }
                                     }
                                     Screen.Instances -> InstancesScreen(store, instances, selected, { selected = it; persist() }, { persist() })
                                     Screen.Mods -> ModsScreen(instances.getOrNull(selected)) { persist() }
@@ -213,7 +257,9 @@ fun Onboarding(done: () -> Unit) {
 }
 
 @Composable
-fun PlayScreen(inst: Instance?, account: Account?, status: String, compact: Boolean, onPlay: () -> Unit) {
+fun PlayScreen(inst: Instance?, account: Account?, status: String, compact: Boolean,
+               preparing: Boolean = false, prepLabel: String = "", prepProgress: Float = -1f,
+               onPlay: () -> Unit) {
     // Scrollable column: nothing clips on ~360dp-high landscape phones.
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = if (compact) 56.dp else 76.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -250,11 +296,26 @@ fun PlayScreen(inst: Instance?, account: Account?, status: String, compact: Bool
                         color = Color(0xFFC2CED8), fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(12.dp))
-                Button(onClick = onPlay,
+                Button(onClick = onPlay, enabled = !preparing,
                     Modifier.defaultMinSize(minWidth = if (compact) 128.dp else 156.dp, minHeight = 56.dp),
                     shape = RoundedCornerShape(18.dp)) {
                     Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp))
-                    Text("PLAY", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(if (preparing) "PREPARING" else "PLAY", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        if (preparing) {
+            Spacer(Modifier.height(12.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101418))) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(prepLabel.ifEmpty { "Preparing Java automatically..." },
+                        color = Color(0xFFCFE8FA), fontSize = 15.sp, lineHeight = 21.sp)
+                    Spacer(Modifier.height(10.dp))
+                    if (prepProgress >= 0f) LinearProgressIndicator(progress = { prepProgress }, Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    Text("One-time automatic unpack. No manual step needed.",
+                        color = Color(0xFF93A3B0), fontSize = 13.sp)
                 }
             }
         }

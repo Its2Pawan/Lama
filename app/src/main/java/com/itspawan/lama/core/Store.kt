@@ -111,7 +111,7 @@ class Store(val ctx: Context) {
     fun launchCheck(inst: Instance): String {
         val major = if (inst.java == "Auto") JavaPicker.javaFor(inst.version) else inst.java.toIntOrNull() ?: 21
         val status = runtimeStatus(major)
-        return if (status.startsWith("Ready")) "Launching ${inst.name} (${inst.version}) with Java $major, ${inst.renderer} renderer, ${inst.ramMb} MB RAM."
+        return if (RuntimeManager.isExtracted(ctx, major)) "Launching ${inst.name} (${inst.version}) with Java $major, ${inst.renderer} renderer, ${inst.ramMb} MB RAM."
         else status
     }
 }

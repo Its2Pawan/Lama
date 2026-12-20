@@ -537,21 +537,23 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
             val scope = rememberCoroutineScope()
             var rtMsg by remember { mutableStateOf("") }
             var rtProg by remember { mutableFloatStateOf(-1f) }
+            // No manual Extract button: bundled Java unpacks automatically
+            // on first launch and on PLAY (progress on the Play screen).
+            var rtTick by remember { mutableIntStateOf(0) }
+            LaunchedEffect(Unit) {
+                while (listOf(8, 17, 21).any { RuntimeManager.isBundled(ctx, it) && !RuntimeManager.isExtracted(ctx, it) }) {
+                    kotlinx.coroutines.delay(1500); rtTick++
+                }
+                rtTick++
+            }
             listOf(8, 17, 21).forEach { j ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Java $j: ${store.runtimeStatus(j)}", color = Color(0xFFD3DEE7),
-                        fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    if (RuntimeManager.isBundled(ctx, j) && !RuntimeManager.isExtracted(ctx, j))
-                        Button(onClick = { scope.launch(Dispatchers.IO) {
-                            val r = RuntimeManager.extract(ctx, j) { p, l ->
-                                scope.launch(Dispatchers.Main) { rtProg = p; rtMsg = l } }
-                            withContext(Dispatchers.Main) { rtMsg = r; rtProg = -1f }
-                        } }, Modifier.defaultMinSize(minHeight = 44.dp)) { Text("Extract") }
+                key(rtTick) {
+                    Text("Java $j: ${store.runtimeStatus(j)}", color = Color(0xFFD3DEE7), fontSize = 13.sp)
                 }
             }
             if (rtProg >= 0f) LinearProgressIndicator(progress = { rtProg }, Modifier.fillMaxWidth())
             if (rtMsg.isNotEmpty()) Text(rtMsg, color = Color(0xFFCFE8FA), fontSize = 14.sp)
-            Text("Java 8/17/21 are prepacked in new builds - tap Extract once. Renderer, Java version, RAM, resolution and JVM args are per instance (Manage screen).",
+            Text("Java 8/17/21 are prepacked and unpack automatically on first launch - no manual step. Renderer, Java version, RAM, resolution and JVM args are per instance (Manage screen).",
                 color = Color(0xFFC2CED8), fontSize = 14.sp)
         }
         Spacer(Modifier.height(14.dp))

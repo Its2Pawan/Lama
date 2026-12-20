@@ -97,7 +97,7 @@ LICENSES.md), packs them into `assets/components/jre<major>-arm64.zip`
 like Pojav. Downloads retry (curl x5, task x2), are cached (existing zips
 are reused), and a failed download fails the build loudly instead of
 shipping a lite APK. Offline UI-only build: `-PlamaSkipPrepack=true`.
-On first run: Settings > Runtime > Extract unpacks the JRE.
+On first launch the prepacked Java 8/17/21 unpacks automatically (progress on the Play screen) - no manual step.
 GL4ES/LWJGL have no verified stable prebuilt URL yet - optional
 `LAMA_GL4ES_URL` / `LAMA_LWJGL_URL` env vars pack them when set.
 Minecraft versions download in-app (Instances > Download) from Mojang

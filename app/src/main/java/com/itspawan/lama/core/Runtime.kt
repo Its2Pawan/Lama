@@ -21,22 +21,45 @@ object RuntimeManager {
     } catch (e: Exception) { emptyMap() }
 
     fun runtimeDir(ctx: Context, major: Int) = File(ctx.filesDir, "runtimes/jre$major")
-    fun isExtracted(ctx: Context, major: Int) = File(runtimeDir(ctx, major), "bin/java").exists()
+    // .extracting marker: an interrupted unpack is never mistaken for ready.
+    fun isExtracted(ctx: Context, major: Int): Boolean {
+        val d = runtimeDir(ctx, major)
+        return File(d, "bin/java").exists() && !File(d, ".extracting").exists()
+    }
+    /** Bundled Java majors still needing their one-time automatic unpack. */
+    fun pendingMajors(ctx: Context): List<Int> =
+        listOf(8, 17, 21).filter { isBundled(ctx, it) && !isExtracted(ctx, it) }
+    private val extractLock = Any()
     fun isBundled(ctx: Context, major: Int): Boolean = try {
         ctx.assets.open("components/jre$major-arm64.zip").close(); true
     } catch (e: Exception) { false }
 
     fun status(ctx: Context, major: Int): String = when {
         isExtracted(ctx, major) -> "Ready (extracted): ${runtimeDir(ctx, major).absolutePath}"
-        isBundled(ctx, major) -> "Bundled in APK - tap Extract to unpack Java $major."
-        else -> "Java $major is not included in this APK yet, so the game cannot start. Fix: install the latest Lama build (Java 8/17/21 prepacked), then open Settings > Runtime and tap Extract. Or download a runtime archive from the Download screen."
+        isBundled(ctx, major) -> "Java $major is inside this APK and unpacks automatically - no manual step."
+        else -> "Java $major is not included in this APK yet, so the game cannot start. Fix: install the latest Lama build (Java 8/17/21 prepacked). Or download a runtime archive from the Download screen."
     }
 
-    /** First-run extraction of the prepacked JRE zip. Progress 0f..1f. */
-    fun extract(ctx: Context, major: Int, onProgress: (Float, String) -> Unit): String {
-        if (isExtracted(ctx, major)) return "Java $major already extracted."
+    /** Automatic first-run unpack of the prepacked JRE zip (called by the
+     *  app itself on first launch and on PLAY - never a manual user step).
+     *  Progress 0f..1f. Call off the main thread. */
+    fun extract(ctx: Context, major: Int, onProgress: (Float, String) -> Unit): String =
+        synchronized(extractLock) { extractLocked(ctx, major, onProgress) }
+
+    /** Ensure Java [major] is ready, unpacking automatically if bundled. */
+    fun ensureReady(ctx: Context, major: Int, onProgress: (Float, String) -> Unit): Boolean {
+        if (isExtracted(ctx, major)) return true
+        if (!isBundled(ctx, major)) return false
+        onProgress(0f, "Preparing Java $major automatically (one time)...")
+        extract(ctx, major, onProgress)
+        return isExtracted(ctx, major)
+    }
+
+    private fun extractLocked(ctx: Context, major: Int, onProgress: (Float, String) -> Unit): String {
+        if (isExtracted(ctx, major)) return "Java $major already ready."
         if (!isBundled(ctx, major)) return status(ctx, major)
         val dest = runtimeDir(ctx, major).apply { mkdirs() }
+        File(dest, ".extracting").writeText("Lama by Its2Pawan")
         val total = try { ctx.assets.openFd("components/jre$major-arm64.zip").length } catch (e: Exception) { -1L }
         var done = 0L; var files = 0
         ZipInputStream(ctx.assets.open("components/jre$major-arm64.zip").buffered()).use { zip ->
@@ -62,9 +85,10 @@ object RuntimeManager {
         // Make java + native libs executable
         File(dest, "bin").listFiles()?.forEach { it.setExecutable(true, false) }
         dest.walkTopDown().filter { it.name.endsWith(".so") }.forEach { it.setExecutable(true, false) }
-        onProgress(1f, "Java $major extracted ($files files)")
+        if (File(dest, "bin/java").exists()) File(dest, ".extracting").delete()
+        onProgress(1f, "Java $major ready ($files files)")
         return if (isExtracted(ctx, major)) "Java $major ready: ${dest.absolutePath}"
-               else "Extraction finished but bin/java missing - archive layout unexpected."
+               else "Unpack finished but bin/java missing - archive layout unexpected."
     }
 }
 
