@@ -101,22 +101,32 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
         if (dlLabel.isNotEmpty()) Text(dlLabel, color = Color(0xFFCFE8FA), fontSize = 14.sp)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 itemsIndexed(instances, key = { _, inst -> inst.id }) { i, inst ->
                     Panel {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(inst.name, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                Text("${inst.version} · ${inst.loader} · Java ${if (inst.java == "Auto") JavaPicker.javaFor(inst.version) else inst.java} · ${inst.ramMb} MB · ${inst.playMinutes} min played",
-                                    color = Color(0xFFC2CED8), fontSize = 14.sp)
-                            }
-                            IconButton(onClick = { inst.pinned = !inst.pinned; persist() }) {
-                                Icon(Icons.Default.PushPin, "Pin", tint = if (inst.pinned) MaterialTheme.colorScheme.primary else Color.Gray) }
-                            Button(onClick = { onSelect(i) }, enabled = i != selected) { Text(if (i == selected) "Selected" else "Select") }
-                            IconButton(onClick = { instances.add(inst.copy(id = System.currentTimeMillis().toString(), name = inst.name + " copy")); persist() }) {
-                                Icon(Icons.Default.ContentCopy, "Clone") }
-                            IconButton(onClick = { if (instances.size > 1) { instances.removeAt(i); persist() } }) {
-                                Icon(Icons.Default.Delete, "Delete", tint = Color(0xFFFF5C7A)) }
+                        // Name gets the full card width (no Surv/ival wrap);
+                        // actions live on their own row below.
+                        Text(inst.name, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                        Text("${inst.version} · ${inst.loader} · Java ${if (inst.java == "Auto") JavaPicker.javaFor(inst.version) else inst.java} · ${inst.ramMb} MB · ${inst.playMinutes} min played",
+                            color = Color(0xFFC2CED8), fontSize = 14.sp, maxLines = 2)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(vertical = 6.dp)) {
+                            Button(onClick = { onSelect(i) }, enabled = i != selected,
+                                Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                Text(if (i == selected) "Selected" else "Select") }
+                            OutlinedButton(onClick = { inst.pinned = !inst.pinned; persist() },
+                                Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                Icon(Icons.Default.PushPin, null,
+                                    tint = if (inst.pinned) MaterialTheme.colorScheme.primary else Color.Gray)
+                                Text(" Pin") }
+                            OutlinedButton(onClick = { instances.add(inst.copy(id = System.currentTimeMillis().toString(), name = inst.name + " copy")); persist() },
+                                Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                Icon(Icons.Default.ContentCopy, null); Text(" Clone") }
+                            OutlinedButton(onClick = { if (instances.size > 1) { instances.removeAt(i); persist() } },
+                                Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                Icon(Icons.Default.Delete, null, tint = Color(0xFFFF5C7A)); Text(" Delete") }
                         }
                         var ram by remember(inst.id) { mutableFloatStateOf(inst.ramMb.toFloat()) }
                         Text("RAM ${ram.toInt()} MB", fontSize = 12.sp, color = Color(0xFFC2CED8))
@@ -128,7 +138,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                     }
                 }
             }
-            Panel2(Modifier.width(272.dp).fillMaxHeight()) {
+            Panel2(Modifier.width(210.dp).fillMaxHeight()) {
                 Text("Versions", fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp))
                 if (versions.isEmpty()) CircularProgressIndicator()
                 val shown by remember(versions, filter, query) { derivedStateOf {
@@ -232,7 +242,9 @@ fun ControlsScreen(store: Store) {
             buttons.forEach { b ->
                 var x by remember(b.id) { mutableFloatStateOf(b.x) }
                 var y by remember(b.id) { mutableFloatStateOf(b.y) }
-                Box(Modifier.offset(x.dp / 2, y.dp / 2).size((b.size / 2).dp)
+                val bw = if (b.shape == "hotbar" || b.shape == "mousepad") b.size else b.size / 2
+                val bh = if (b.shape == "hotbar") 34f else if (b.shape == "mousepad") b.size * 0.55f else b.size / 2
+                Box(Modifier.offset(x.dp / 2, y.dp / 2).size(bw.dp, bh.dp)
                     .clip(if (b.shape == "square") RoundedCornerShape(10.dp) else CircleShape)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = b.opacity))
                     .border(2.dp, if (selected == b.id) Color.White else Color.Transparent,
@@ -242,7 +254,8 @@ fun ControlsScreen(store: Store) {
                         b.x = x; b.y = y; selected = b.id
                     } },
                     contentAlignment = Alignment.Center) {
-                    Text(b.label, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(b.label, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -260,8 +273,14 @@ fun ControlsScreen(store: Store) {
         }
         selected?.let { id -> buttons.firstOrNull { it.id == id }?.let { b ->
             Spacer(Modifier.height(10.dp))
-            Text("${b.label} · key ${b.key} · opacity ${(b.opacity * 100).toInt()}%", color = Color(0xFFC2CED8))
-            Slider(b.opacity, { b.opacity = it }, valueRange = 0.2f..1f)
+            Text("${b.label} · key ${b.key} · opacity ${(b.opacity * 100).toInt()}% · size ${b.size.toInt()}",
+                color = Color(0xFFC2CED8))
+            var op by remember(b.id) { mutableFloatStateOf(b.opacity) }
+            Slider(op, { op = it; b.opacity = it }, valueRange = 0.1f..1f,
+                onValueChangeFinished = { store.saveControls(buttons) })
+            var sz by remember(b.id) { mutableFloatStateOf(b.size) }
+            Slider(sz, { sz = it; b.size = it }, valueRange = 36f..340f,
+                onValueChangeFinished = { store.saveControls(buttons) })
         } }
     }
     }
@@ -273,7 +292,7 @@ fun AccountsScreen(accounts: MutableList<Account>, selected: Int, onSelect: (Int
     var msg by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         Title("Accounts", "Local profiles work offline. Microsoft sign-in uses the official device-code flow.")
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(accounts, key = { _, a -> a.id }) { i, a ->
                 Panel { Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
@@ -350,8 +369,25 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
         Spacer(Modifier.height(14.dp))
         Panel {
             Text("Runtime", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            listOf(8, 17, 21).forEach { j -> Text("Java $j: ${store.runtimeStatus(j)}", color = Color(0xFFD3DEE7), fontSize = 13.sp) }
-            Text("Import a mobile OpenJDK runtime archive into files/runtimes/jre<major>. Renderer: Auto, GL4ES-style, Zink-style, ANGLE-style per instance.",
+            val ctx = LocalContext.current
+            val scope = rememberCoroutineScope()
+            var rtMsg by remember { mutableStateOf("") }
+            var rtProg by remember { mutableFloatStateOf(-1f) }
+            listOf(8, 17, 21).forEach { j ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Java $j: ${store.runtimeStatus(j)}", color = Color(0xFFD3DEE7),
+                        fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    if (RuntimeManager.isBundled(ctx, j) && !RuntimeManager.isExtracted(ctx, j))
+                        Button(onClick = { scope.launch(Dispatchers.IO) {
+                            val r = RuntimeManager.extract(ctx, j) { p, l ->
+                                scope.launch(Dispatchers.Main) { rtProg = p; rtMsg = l } }
+                            withContext(Dispatchers.Main) { rtMsg = r; rtProg = -1f }
+                        } }, Modifier.defaultMinSize(minHeight = 44.dp)) { Text("Extract") }
+                }
+            }
+            if (rtProg >= 0f) LinearProgressIndicator(progress = { rtProg }, Modifier.fillMaxWidth())
+            if (rtMsg.isNotEmpty()) Text(rtMsg, color = Color(0xFFCFE8FA), fontSize = 14.sp)
+            Text("Java 8/17/21 are prepacked in new builds - tap Extract once. Renderer, Java version, RAM, resolution and JVM args are per instance (Manage screen).",
                 color = Color(0xFFC2CED8), fontSize = 14.sp)
         }
         Spacer(Modifier.height(14.dp))
@@ -475,6 +511,9 @@ fun ManageScreen(store: Store, instances: MutableList<Instance>, selected: Int, 
                         msg = "${inst.name} RAM set to ${ram.toInt()} MB." })
             } else Text("No instance selected.", color = Color(0xFFC2CED8))
         }
+        Spacer(Modifier.height(12.dp))
+
+        GameSettingsPanel(inst, persist)
         Spacer(Modifier.height(12.dp))
 
         Panel {

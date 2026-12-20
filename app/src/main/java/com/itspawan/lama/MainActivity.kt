@@ -37,7 +37,8 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class Screen(val label: String) {
-    Play("Play"), Instances("Instances"), Mods("Mods"), Replays("Replays"),
+    Play("Play"), Instances("Instances"), Mods("Mods"), Files("Files"),
+    Download("Download"), Replays("Replays"),
     Controls("Controls"), Manage("Manage"), Accounts("Accounts"),
     Settings("Settings"), About("About")
 }
@@ -92,6 +93,8 @@ fun App(store: Store) {
                                     }
                                     Screen.Instances -> InstancesScreen(store, instances, selected, { selected = it; persist() }, { persist() })
                                     Screen.Mods -> ModsScreen(instances.getOrNull(selected)) { persist() }
+                                    Screen.Files -> FilesScreen(instances.getOrNull(selected))
+                                    Screen.Download -> DownloadScreen(instances.getOrNull(selected))
                                     Screen.Replays -> ReplaysScreen(store)
                                     Screen.Controls -> ControlsScreen(store)
                                     Screen.Manage -> ManageScreen(store, instances, selected) { persist() }
@@ -110,7 +113,8 @@ fun App(store: Store) {
 
 private val NavIcons: Map<Screen, ImageVector> = mapOf(
     Screen.Play to Icons.Default.PlayArrow, Screen.Instances to Icons.Default.GridView,
-    Screen.Mods to Icons.Default.Extension, Screen.Replays to Icons.Default.Movie,
+    Screen.Mods to Icons.Default.Extension, Screen.Files to Icons.Default.Folder,
+    Screen.Download to Icons.Default.Download, Screen.Replays to Icons.Default.Movie,
     Screen.Controls to Icons.Default.Gamepad, Screen.Manage to Icons.Default.Storage,
     Screen.Accounts to Icons.Default.Person, Screen.Settings to Icons.Default.Settings,
     Screen.About to Icons.Default.Info

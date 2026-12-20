@@ -85,14 +85,26 @@ object ControlsJson {
         }
         return out
     }
+    // Pojav-style default layout (clean-room): joystick left, actions right,
+    // hotbar bottom-centre, mouse-pad area centre-right for camera/look.
     fun defaults(): List<ControlButton> = listOf(
-        ControlButton("joy", "Move", "WASD", 60f, 240f, 120f, 0.7f, "joystick"),
-        ControlButton("jump", "Jump", "SPACE", 620f, 300f, 72f),
-        ControlButton("sneak", "Sneak", "SHIFT", 540f, 330f, 64f),
-        ControlButton("inv", "Bag", "E", 660f, 60f, 56f, 0.85f, "square"),
-        ControlButton("chat", "Chat", "T", 580f, 60f, 56f, 0.85f, "square"),
-        ControlButton("hotbar", "Hotbar", "1-9", 260f, 350f, 220f, 0.9f, "hotbar"),
-        ControlButton("drop", "Drop", "Q", 470f, 330f, 56f),
-        ControlButton("f3", "F3", "F3", 500f, 60f, 52f, 0.85f, "square")
+        ControlButton("joy", "Move", "WASD", 40f, 250f, 150f, 0.65f, "joystick"),
+        ControlButton("w", "W", "W", 105f, 170f, 56f, 0.7f),
+        ControlButton("a", "A", "A", 40f, 240f, 56f, 0.7f),
+        ControlButton("s", "S", "S", 105f, 310f, 56f, 0.7f),
+        ControlButton("d", "D", "D", 170f, 240f, 56f, 0.7f),
+        ControlButton("pad", "Look", "MOUSE", 430f, 90f, 260f, 0.25f, "mousepad"),
+        ControlButton("jump", "Jump", "SPACE", 760f, 300f, 84f),
+        ControlButton("sneak", "Sneak", "SHIFT", 660f, 340f, 68f),
+        ControlButton("sprint", "Sprint", "CTRL", 660f, 250f, 68f),
+        ControlButton("attack", "Hit", "MOUSE_LEFT", 760f, 190f, 72f),
+        ControlButton("use", "Use", "MOUSE_RIGHT", 850f, 260f, 72f),
+        ControlButton("inv", "Bag", "E", 850f, 50f, 60f, 0.85f, "square"),
+        ControlButton("chat", "Chat", "T", 770f, 50f, 60f, 0.85f, "square"),
+        ControlButton("pause", "II", "ESC", 40f, 40f, 52f, 0.85f, "square"),
+        ControlButton("hotbar", "Hotbar", "1-9", 300f, 420f, 320f, 0.9f, "hotbar"),
+        ControlButton("drop", "Drop", "Q", 560f, 340f, 56f),
+        ControlButton("swap", "Swap", "F", 850f, 130f, 56f, 0.85f, "square"),
+        ControlButton("f3", "F3", "F3", 690f, 50f, 52f, 0.85f, "square")
     )
 }

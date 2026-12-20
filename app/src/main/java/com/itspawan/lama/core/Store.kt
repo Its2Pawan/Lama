@@ -90,7 +90,7 @@ class Store(val ctx: Context) {
         val major = if (inst.java == "Auto") JavaPicker.javaFor(inst.version) else inst.java.toIntOrNull() ?: 21
         val status = runtimeStatus(major)
         return if (status.startsWith("Ready")) "Launching ${inst.name} (${inst.version}) with Java $major, ${inst.renderer} renderer, ${inst.ramMb} MB RAM."
-        else "Cannot launch yet. Java $major runtime missing. $status"
+        else "Java $major is prepacked in new Lama builds. $status"
     }
 }
 

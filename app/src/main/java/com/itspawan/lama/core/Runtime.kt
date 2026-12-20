@@ -29,7 +29,7 @@ object RuntimeManager {
     fun status(ctx: Context, major: Int): String = when {
         isExtracted(ctx, major) -> "Ready (extracted): ${runtimeDir(ctx, major).absolutePath}"
         isBundled(ctx, major) -> "Bundled in APK - tap Extract to unpack Java $major."
-        else -> "Not bundled in this APK. Rebuild with LAMA_JRE${major}_URL set (see scripts/fetch-runtime.sh), or import a runtime archive."
+        else -> "Not in this APK build. New builds prepack Java 8/17/21 by default (scripts/fetch-runtime.sh) - update to the latest APK, or download a runtime archive in the Download screen and extract it here."
     }
 
     /** First-run extraction of the prepacked JRE zip. Progress 0f..1f. */
