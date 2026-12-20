@@ -86,21 +86,19 @@ Minecraft is a trademark of Mojang AB; not affiliated with Mojang or
 Microsoft. A legitimate Minecraft Java Edition account is required for
 online play.
 
-## Prepacked runtime (Pojav-style, 150MB+ APK)
-Lama prepacks mobile OpenJDK 8/17/21, the GL4ES renderer and LWJGL into the
-APK at build time, like PojavLauncher does - that is why Pojav APKs are
-150-220MB while a UI-only build is ~4MB.
-
-1. Get the upstream archives (see `scripts/fetch-runtime.sh` header for links).
-2. In GitHub repo Settings > Secrets and variables > Actions > Variables, set
-   `LAMA_JRE8_URL`, `LAMA_JRE17_URL`, `LAMA_JRE21_URL`, `LAMA_GL4ES_URL`,
-   `LAMA_LWJGL_URL` (optional `*_SHA256` checks).
-3. Push - the Android APK workflow downloads, verifies and packs them into
-   `assets/components/` + `jniLibs/`. On first run, Settings > Runtime >
-   Extract unpacks the JRE. Run the workflow manually with
-   "require_prepack" to fail loudly if URLs are missing.
-4. Minecraft versions themselves download in-app (Instances > Download)
-   from Mojang with progress, resume and SHA-1 verification.
-
-## Prepacked runtime (Pojav-style)
-APK build prepacks OpenJDK 8 (26MB) + 17 (25MB) + 21 (27MB) arm64 from AngelAuraMC public releases by default (scripts/fetch-runtime.sh), so release APK grows from ~3.8MB to roughly 80-90MB. GL4ES/LWJGL have no verified stable prebuilt URL yet - set LAMA_GL4ES_URL/LAMA_LWJGL_URL variables. Workflow: copy docs/android-workflow.yml to .github/workflows/android.yml.
+## Prepacked runtime (Pojav-style) - automatic, no workflow edit
+Every `assemble` build runs the Gradle `fetchRuntime` task (wired to
+`preBuild`) BEFORE packaging, so even the existing GitHub workflow produces
+a prepacked APK - nothing to paste or configure. It downloads mobile
+OpenJDK 8/17/21 arm64 from AngelAuraMC public releases (verified URLs in
+`scripts/fetch-runtime.sh`, GPLv2+Classpath Exception, credited in
+LICENSES.md), packs them into `assets/components/jre<major>-arm64.zip`
+(39+44+47 MB), and the APK grows from ~4 MB lite to roughly 130-140 MB,
+like Pojav. Downloads retry (curl x5, task x2), are cached (existing zips
+are reused), and a failed download fails the build loudly instead of
+shipping a lite APK. Offline UI-only build: `-PlamaSkipPrepack=true`.
+On first run: Settings > Runtime > Extract unpacks the JRE.
+GL4ES/LWJGL have no verified stable prebuilt URL yet - optional
+`LAMA_GL4ES_URL` / `LAMA_LWJGL_URL` env vars pack them when set.
+Minecraft versions download in-app (Instances > Download) from Mojang
+with progress, resume and SHA-1 verification.

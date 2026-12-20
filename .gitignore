@@ -14,3 +14,8 @@ captures/
 *.jks
 keystore.properties
 .DS_Store
+
+# Prepacked at build time by Gradle fetchRuntime - never commit
+app/src/main/assets/components/jre*-arm64.zip
+app/src/main/assets/components/lwjgl.zip
+app/src/main/jniLibs/

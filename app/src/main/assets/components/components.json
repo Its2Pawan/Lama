@@ -1,1 +1,1 @@
-{ "launcher": "Lama by Its2Pawan", "jre8": "missing", "jre17": "missing", "jre21": "missing", "gl4es": "missing", "lwjgl": "missing", "note": "Build-time prepack: scripts/fetch-runtime.sh replaces this file. Set LAMA_JRE8_URL/LAMA_JRE17_URL/LAMA_JRE21_URL/LAMA_GL4ES_URL/LAMA_LWJGL_URL repo variables to bundle the runtime (150MB+ APK like Pojav)." }
+{ "launcher": "Lama by Its2Pawan", "jre8": "missing", "jre17": "missing", "jre21": "missing", "gl4es": "missing", "lwjgl": "missing", "note": "regenerated at build time by Gradle fetchRuntime" }

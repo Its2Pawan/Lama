@@ -25,7 +25,9 @@
 #   GL4ES: PojavLauncherTeam/gl4es-114-extra (MIT) CI build.
 #   LWJGL: LWJGL3 (BSD-3) release / PojavLauncherTeam/lwjgl3 CI build.
 #
-# Behaviour: if a URL is set but the download fails, the build FAILS loudly.
+# Behaviour: runs automatically from Gradle (fetchRuntime task, wired to
+# preBuild) on every assemble - no workflow edit needed. Cached zips are
+# reused. If a URL is set but the download fails, the build FAILS loudly.
 # If URLs are unset, a clear warning is printed and a lite APK is built
 # (REQUIRE_PREPACK=1 makes unset URLs fail the build instead).
 set -euo pipefail
@@ -47,7 +49,7 @@ fetch() { # name url sha256
     return 1
   fi
   echo "Lama prepack: downloading $name from $url"
-  curl -fL --retry 3 -o "$WORK/$name.archive" "$url" || {
+  curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o "$WORK/$name.archive" "$url" || {
     echo "::error::Lama prepack: download failed for $name ($url)"; exit 1; }
   if [ -n "$sha" ]; then echo "$sha  $WORK/$name.archive" | sha256sum -c -; fi
   STATUS="$STATUS \"$name\": \"bundled\","
@@ -55,6 +57,12 @@ fetch() { # name url sha256
 
 pack_jre() { # major url sha
   local major="$1"
+  # Cache: already packed (e.g. previous local/CI run) -> skip download.
+  if [ -s "$ASSETS/jre$major-arm64.zip" ] && [ "$(stat -c%s "$ASSETS/jre$major-arm64.zip" 2>/dev/null || echo 0)" -gt 1048576 ] && [ "${FORCE_PREPACK:-0}" != "1" ]; then
+    echo "Lama prepack: jre$major already packed ($(du -h "$ASSETS/jre$major-arm64.zip" | cut -f1)) - cache hit, download skipped."
+    STATUS="$STATUS \"jre$major\": \"bundled\","
+    return 0
+  fi
   fetch "jre$major" "$2" "${3:-}" || return 0
   rm -rf "$WORK/jre$major"; mkdir -p "$WORK/jre$major"
   case "$2" in
@@ -81,7 +89,7 @@ pack_jre 8  "${LAMA_JRE8_URL:-$DEF_JRE8}"  "${LAMA_JRE8_SHA256:-}"
 pack_jre 17 "${LAMA_JRE17_URL:-$DEF_JRE17}" "${LAMA_JRE17_SHA256:-}"
 pack_jre 21 "${LAMA_JRE21_URL:-$DEF_JRE21}" "${LAMA_JRE21_SHA256:-}"
 
-if fetch "gl4es" "${LAMA_GL4ES_URL:-}" "${LAMA_GL4ES_SHA256:-}"; then
+if [ -n "${LAMA_GL4ES_URL:-}" ] && fetch "gl4es" "${LAMA_GL4ES_URL}" "${LAMA_GL4ES_SHA256:-}"; then
   case "${LAMA_GL4ES_URL}" in
     *.so) cp "$WORK/gl4es.archive" app/src/main/jniLibs/arm64-v8a/libgl4es_114.so ;;
     *) rm -rf "$WORK/gl4es"; mkdir -p "$WORK/gl4es"
@@ -92,11 +100,13 @@ if fetch "gl4es" "${LAMA_GL4ES_URL:-}" "${LAMA_GL4ES_SHA256:-}"; then
   ls -la app/src/main/jniLibs/arm64-v8a/
 fi
 
-if fetch "lwjgl" "${LAMA_LWJGL_URL:-}" "${LAMA_LWJGL_SHA256:-}"; then
+if [ -n "${LAMA_LWJGL_URL:-}" ] && fetch "lwjgl" "${LAMA_LWJGL_URL}" "${LAMA_LWJGL_SHA256:-}"; then
   cp "$WORK/lwjgl.archive" "$ASSETS/lwjgl.zip"
 fi
 
-printf '{ "launcher": "Lama by Its2Pawan", %s "note": "bundled = prepacked in APK, missing = set repo variable and rebuild" }\n' \
+[ -n "${LAMA_GL4ES_URL:-}" ] || STATUS="$STATUS \"gl4es\": \"missing\","
+[ -n "${LAMA_LWJGL_URL:-}" ] || STATUS="$STATUS \"lwjgl\": \"missing\","
+printf '{ "launcher": "Lama by Its2Pawan", %s, "note": "bundled = prepacked in APK at build time" }\n' \
   "${STATUS%,}" > "$ASSETS/components.json"
 cat "$ASSETS/components.json"
 echo "Lama prepack done. APK size will grow by the bundled components."

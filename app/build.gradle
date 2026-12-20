@@ -23,7 +23,93 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    // Prepacked JRE zips are already compressed; store them as-is in the APK
+    // (faster build, exact size, direct asset streaming on extract).
+    androidResources { noCompress += ["zip"] }
 }
+
+// ---------------------------------------------------------------------------
+// Lama by Its2Pawan - prepack runtime automatically at build time.
+//
+// Boss does not need to edit any GitHub workflow: every assemble/bundle/
+// install build first runs scripts/fetch-runtime.sh, which downloads the
+// verified mobile OpenJDK 8/17/21 archives (AngelAuraMC public releases,
+// GPLv2+Classpath Exception, credited in LICENSES.md) and packs them into
+// app/src/main/assets/components/jre<major>-arm64.zip, so the APK is
+// Pojav-style prepacked (~80-90 MB) instead of a 4-19 MB lite build.
+//
+// - Cache: if the three JRE zips already exist, download is skipped
+//   (Gradle up-to-date check + script cache check).
+// - Retry: curl --retry 5 in the script; the task itself retries once.
+// - Required: if a download still fails, the build FAILS loudly instead of
+//   silently shipping a lite APK. Escape hatch for offline UI-only work:
+//   gradle :app:assembleDebug -PlamaSkipPrepack=true
+// - Unit tests / lint do not trigger the download (only packaging tasks).
+// ---------------------------------------------------------------------------
+def lamaComponentsDir = layout.projectDirectory.dir("src/main/assets/components")
+def lamaJreZips = [8, 17, 21].collect { lamaComponentsDir.file("jre${it}-arm64.zip").asFile }
+
+tasks.register("fetchRuntime") {
+    group = "lama"
+    description = "Download + prepack OpenJDK 8/17/21 into APK assets (Lama by Its2Pawan)"
+    outputs.files(lamaJreZips)
+    outputs.file(lamaComponentsDir.file("components.json"))
+    doLast {
+        def requested = gradle.startParameter.taskNames.join(" ").toLowerCase()
+        def packaging = ["assemble", "bundle", "install", "fetchruntime"].any { requested.contains(it) }
+        if (project.hasProperty("lamaSkipPrepack")) {
+            logger.lifecycle("Lama prepack SKIPPED (-PlamaSkipPrepack) - this APK will NOT contain Java.")
+            return
+        }
+        if (!packaging && !project.hasProperty("lamaPrepack")) {
+            logger.lifecycle("Lama prepack skipped for non-packaging tasks (tests/lint).")
+            return
+        }
+        if (lamaJreZips.every { it.exists() && it.length() > 1024 * 1024 }) {
+            logger.lifecycle("Lama prepack: Java 8/17/21 already packed " +
+                "(${lamaJreZips.sum { it.length() } / 1048576} MB) - download skipped (cache).")
+            return
+        }
+        def script = rootProject.file("scripts/fetch-runtime.sh")
+        if (!script.exists()) throw new GradleException("Lama prepack: ${script} missing")
+        logger.lifecycle("Lama prepack: downloading OpenJDK 8/17/21 for APK (first build only, then cached)...")
+        Exception lastError = null
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try {
+                exec {
+                    workingDir rootProject.projectDir
+                    environment "REQUIRE_PREPACK", "1"
+                    if (System.getProperty("os.name").toLowerCase().contains("win")) {
+                        commandLine "bash", script.absolutePath
+                    } else {
+                        commandLine "bash", script.absolutePath
+                    }
+                }
+                lastError = null
+                break
+            } catch (Exception e) {
+                lastError = e
+                logger.warn("Lama prepack attempt ${attempt}/2 failed: ${e.message}")
+                if (attempt < 2) Thread.sleep(5000)
+            }
+        }
+        if (lastError != null) {
+            throw new GradleException(
+                "Lama prepack FAILED - Java runtime could not be downloaded, " +
+                "so no lite APK was shipped. Check network, then rebuild. " +
+                "For offline UI-only work use -PlamaSkipPrepack=true. Cause: ${lastError.message}")
+        }
+        def missing = lamaJreZips.findAll { !it.exists() || it.length() < 1024 * 1024 }
+        if (!missing.isEmpty()) {
+            throw new GradleException("Lama prepack incomplete, missing/small: ${missing*.name}")
+        }
+        logger.lifecycle("Lama prepack done: Java 8/17/21 in APK " +
+            "(${lamaJreZips.sum { it.length() } / 1048576} MB).")
+    }
+}
+
+// Run before any packaging, with the existing (unedited) CI workflow.
+tasks.named("preBuild").configure { dependsOn("fetchRuntime") }
 dependencies {
     implementation "androidx.core:core-ktx:1.13.1"
     implementation "androidx.activity:activity-compose:1.9.2"

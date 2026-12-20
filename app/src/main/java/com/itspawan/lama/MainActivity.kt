@@ -78,9 +78,11 @@ fun App(store: Store) {
                         else -> 106.dp
                     }
                     val pad = if (compact) 12.dp else 20.dp
+                    val sidePad = when { maxWidth > 1100.dp -> 36.dp; maxWidth > 800.dp -> 24.dp; else -> pad }
                     Row(Modifier.fillMaxSize()) {
                         NavRail(screen, railWidth, compact) { screen = it }
-                        Box(Modifier.weight(1f).fillMaxHeight().padding(pad)) {
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = sidePad, vertical = pad), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.widthIn(max = 1150.dp).fillMaxSize()) {
                             AnimatedContent(screen, transitionSpec = {
                                 (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 14 }) togetherWith
                                     fadeOut(tween(140))
@@ -102,6 +104,7 @@ fun App(store: Store) {
                                     Screen.Settings -> SettingsScreen(store, theme, { theme = it; persist() }, bgUri, { bgUri = it; store.bgImage = it })
                                     Screen.About -> AboutScreen()
                                 }
+                            }
                             }
                         }
                     }
@@ -223,14 +226,14 @@ fun PlayScreen(inst: Instance?, account: Account?, status: String, compact: Bool
                     lineHeight = if (compact) 34.sp else 40.sp,
                     fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis)
-                Text("Minecraft Java Edition, anywhere.", color = Color(0xFFC2CED8), fontSize = 15.sp)
+                Text("Minecraft Java Edition, anywhere.", color = Color(0xFFC2CED8), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
             border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
             Row(Modifier.padding(if (compact) 16.dp else 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(if (compact) 56.dp else 76.dp).clip(RoundedCornerShape(18.dp))
+                Box(Modifier.size(if (compact) 52.dp else 72.dp).clip(RoundedCornerShape(18.dp))
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Landscape, null, Modifier.size(34.dp),
@@ -242,13 +245,13 @@ fun PlayScreen(inst: Instance?, account: Account?, status: String, compact: Bool
                         fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Version ${inst?.version ?: "-"}  ·  ${inst?.loader ?: ""}  ·  Java " +
                         "${inst?.let { if (it.java == "Auto") JavaPicker.javaFor(it.version) else it.java } ?: "-"}  ·  ${inst?.ramMb ?: 0} MB",
-                        color = Color(0xFFC2CED8), fontSize = 14.sp)
+                        color = Color(0xFFC2CED8), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Account: ${account?.username ?: "None"} (${account?.type ?: ""})",
                         color = Color(0xFFC2CED8), fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(12.dp))
                 Button(onClick = onPlay,
-                    Modifier.defaultMinSize(minWidth = 150.dp, minHeight = 56.dp),
+                    Modifier.defaultMinSize(minWidth = if (compact) 128.dp else 156.dp, minHeight = 56.dp),
                     shape = RoundedCornerShape(18.dp)) {
                     Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp))
                     Text("PLAY", fontSize = 20.sp, fontWeight = FontWeight.Bold)
