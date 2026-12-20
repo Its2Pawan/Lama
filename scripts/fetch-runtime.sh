@@ -119,11 +119,11 @@ pack_jre 21 "${LAMA_JRE21_URL:-$DEF_JRE21}" "${LAMA_JRE21_SHA256:-}"
 # GL4ES MIT, LWJGL BSD-3, Mesa/OpenAL LGPL - credited in LICENSES.md).
 # Only component binaries are extracted, no launcher code is copied.
 DEF_NATIVE_APK="https://github.com/AngelAuraMC/Amethyst-Android/releases/download/1.1.7/Amethyst.apk"
-if [ -s app/src/main/jniLibs/arm64-v8a/libng_gl4es.so ] && [ -s "$ASSETS/lwjgl-natives.zip" ] && unzip -l "$ASSETS/lwjgl-natives.zip" 2>/dev/null | grep -q lwjgl-lwjglx && [ "${FORCE_PREPACK:-0}" != "1" ]; then
-  echo "Lama prepack: GL4ES+LWJGL already packed - cache hit."
-  STATUS="$STATUS \"gl4es\": \"bundled\", \"lwjgl\": \"bundled\","
+if [ -s app/src/main/jniLibs/arm64-v8a/libng_gl4es.so ] && [ -s app/src/main/jniLibs/arm64-v8a/libpojavexec.so ] && [ -s "$ASSETS/lwjgl-natives.zip" ] && unzip -l "$ASSETS/lwjgl-natives.zip" 2>/dev/null | grep -q lwjgl-lwjglx && [ "${FORCE_PREPACK:-0}" != "1" ]; then
+  echo "Lama prepack: GL4ES+LWJGL+pojavexec already packed - cache hit."
+  STATUS="$STATUS \"gl4es\": \"bundled\", \"lwjgl\": \"bundled\", \"pojavexec\": \"bundled\","
 else
-  echo "Lama prepack: downloading native components (GL4ES/LWJGL/OpenAL)..."
+  echo "Lama prepack: downloading native components (GL4ES/LWJGL/OpenAL/pojavexec)..."
   curl -fL --retry 5 --retry-all-errors --retry-delay 3 -o "$WORK/native.apk" "${LAMA_NATIVE_APK_URL:-$DEF_NATIVE_APK}"
   mkdir -p "$WORK/native" app/src/main/jniLibs/arm64-v8a
   (cd "$WORK/native" && unzip -q -o "$WORK/native.apk" \
@@ -132,14 +132,23 @@ else
     "lib/arm64-v8a/libglapi.so" "lib/arm64-v8a/libglxshim.so" \
     "lib/arm64-v8a/libzink_dri.so" "lib/arm64-v8a/libspirv-cross-c-shared.so" \
     "lib/arm64-v8a/libc++_shared.so" "lib/arm64-v8a/libSDL2.so" \
+    "lib/arm64-v8a/libpojavexec.so" "lib/arm64-v8a/libpojavexec_awt.so" \
     "assets/components/lwjgl-3.3.3-natives/arm64-v8a/*" \
     "assets/components/caciocavallo/*" "assets/components/caciocavallo17/*" \
     "assets/components/lwjgl3/3.3.3/*" "assets/components/methods_injector_agent/*" || true)
   cp "$WORK"/native/lib/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/
+  # lwjglx GLFW clinit does System.loadLibrary("pojavexec") (Boss log
+  # 1.4.2: UnsatisfiedLinkError no pojavexec in java.library.path).
+  # java.library.path already includes nativeLibraryDir, so the .so just
+  # has to be in jniLibs. Fail loudly if the upstream APK drops it.
+  if [ ! -s app/src/main/jniLibs/arm64-v8a/libpojavexec.so ]; then
+    echo "::error::libpojavexec.so missing from native components APK - lwjglx GLFW will fail"; exit 1
+  fi
+  echo "Lama prepack: libpojavexec.so -> jniLibs ($(du -h app/src/main/jniLibs/arm64-v8a/libpojavexec.so | cut -f1))"
   # LWJGL natives + caciocavallo jars -> one zip the app extracts on launch
   (cd "$WORK/native/assets/components" && zip -qr "$OLDPWD/$ASSETS/lwjgl-natives.zip" .)
   ls -la app/src/main/jniLibs/arm64-v8a/ "$ASSETS/lwjgl-natives.zip"
-  STATUS="$STATUS \"gl4es\": \"bundled\", \"lwjgl\": \"bundled\","
+  STATUS="$STATUS \"gl4es\": \"bundled\", \"lwjgl\": \"bundled\", \"pojavexec\": \"bundled\","
 fi
 
 printf '{ "launcher": "Lama by Its2Pawan", %s, "note": "bundled = prepacked in APK at build time" }\n' \

@@ -11,8 +11,8 @@ android {
         applicationId "com.itspawan.lama"
         minSdk 26
         targetSdk 34
-        versionCode 20
-        versionName "1.4.2"
+        versionCode 21
+        versionName "1.4.3"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
     }
     // Lama by Its2Pawan - release APK is ALWAYS signed + installable.
@@ -96,10 +96,13 @@ tasks.register("fetchRuntime") {
             return
         }
         def lamaNative = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libng_gl4es.so").asFile
+        // lwjglx GLFW loads libpojavexec.so from java.library.path
+        // (nativeLibraryDir) - cache must not skip prepack without it.
+        def lamaPojavExec = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libpojavexec.so").asFile
         // W^X: java launchers must be jniLibs .so (nativeLibraryDir exec).
         def lamaJavaLaunchers = [8, 17, 21].collect {
             layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/liblama_java${it}.so").asFile }
-        if (lamaJreZips.every { it.exists() && it.length() > 1024 * 1024 } && lamaNative.exists() &&
+        if (lamaJreZips.every { it.exists() && it.length() > 1024 * 1024 } && lamaNative.exists() && lamaPojavExec.exists() &&
                 lamaJavaLaunchers.every { it.exists() && it.length() > 10240 }) {
             logger.lifecycle("Lama prepack: Java 8/17/21 already packed " +
                 "(${lamaJreZips.sum { it.length() } / 1048576} MB) - download skipped (cache).")

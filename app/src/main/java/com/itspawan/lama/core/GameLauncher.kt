@@ -69,6 +69,9 @@ object GameLauncher {
             "LWJGL natives: ${nativesPath.absolutePath} exists=${nativesPath.exists()} " +
                 "libs=${nativesPath.list()?.sorted()?.joinToString(",") ?: "none"}",
             "Renderer lib: libng_gl4es.so exists=${rendererReady(ctx)} in ${ctx.applicationInfo.nativeLibraryDir}",
+            "PojavExec lib: libpojavexec.so exists=" +
+                "${File(ctx.applicationInfo.nativeLibraryDir, "libpojavexec.so").exists()} " +
+                "(lwjglx GLFW System.loadLibrary, java.library.path includes nativeLibraryDir)",
             "Caciocavallo jars: ${cacioJars.size} ${cacioJars.map { it.name }}",
             "JRE libs: libjli=${RuntimeManager.findLib(jreRoot, "libjli.so")?.absolutePath} " +
                 "libjvm=${RuntimeManager.findLib(jreRoot, "libjvm.so")?.absolutePath} " +

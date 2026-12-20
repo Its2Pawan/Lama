@@ -30,3 +30,4 @@ Lama by Its2Pawan
 ## Prepacked runtime
 - OpenJDK 8/17/21 mobile builds: AngelAuraMC/angelauramc-openjdk-build releases (GPLv2 + Classpath Exception), downloaded at build time by scripts/fetch-runtime.sh and packed into APK assets. No PojavLauncher/Amethyst launcher code is copied.
 - GL4ES (MIT, PojavLauncherTeam/gl4es-114-extra) and LWJGL3 (BSD-3): no stable public prebuilt release URL verified; configurable via LAMA_GL4ES_URL / LAMA_LWJGL_URL repo variables.
+- libpojavexec.so / libpojavexec_awt.so: prebuilt component binaries extracted at build time from the AngelAuraMC Amethyst-Android 1.1.7 release APK (LGPL-3.0 project, PojavLauncherTeam/AngelAuraMC). Required by the lwjglx LWJGL2-compatibility GLFW layer. Component binary only; no PojavLauncher/Amethyst launcher code is copied into Lama.
