@@ -5,7 +5,6 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
 }
 android {
-    packagingOptions { jniLibs { useLegacyPackaging = true } }
     namespace "com.itspawan.lama"
     compileSdk 34
     defaultConfig {
@@ -45,7 +44,15 @@ android {
     buildFeatures { compose true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    // useLegacyPackaging: native .so files extracted to disk on install so
+    // the JVM/renderer can load them (matches extractNativeLibs in manifest).
+    // NOTE: must live under `packaging { jniLibs }` - the old
+    // `packagingOptions { jniLibs }` DSL does not exist in AGP 8 and fails
+    // Gradle configuration (broke build #17, both APK + Tests).
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    }
     // Prepacked JRE zips are already compressed; store them as-is in the APK
     // (faster build, exact size, direct asset streaming on extract).
     androidResources { noCompress += ["zip"] }
