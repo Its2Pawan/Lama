@@ -58,8 +58,10 @@ object GameLauncher {
             .filter { it.name.endsWith(".jar") }.toList()
         GameLog.begin(ctx, listOf(
             "Instance: ${inst.name} - Minecraft ${inst.version} - loader ${inst.loader} - Java $major - RAM ${inst.ramMb} MB - renderer ${inst.renderer}",
-            "Java bin: ${File(RuntimeManager.runtimeDir(ctx, major), "bin/java").absolutePath} " +
-                "exists=${File(RuntimeManager.runtimeDir(ctx, major), "bin/java").exists()}",
+            "Java exec: ${RuntimeManager.javaExec(ctx, major).absolutePath} " +
+                "exists=${RuntimeManager.javaExec(ctx, major).exists()} " +
+                "nativeLauncher=${RuntimeManager.javaLauncher(ctx, major).exists()} " +
+                "(nativeLibraryDir is the only W^X exec-allowed dir)",
             "LWJGL natives: ${nativesPath.absolutePath} exists=${nativesPath.exists()} " +
                 "libs=${nativesPath.list()?.sorted()?.joinToString(",") ?: "none"}",
             "Renderer lib: libng_gl4es.so exists=${rendererReady(ctx)} in ${ctx.applicationInfo.nativeLibraryDir}",
@@ -107,7 +109,7 @@ object GameLauncher {
 
         val gameDir = File(ctx.filesDir, "instances/${inst.id}").apply { mkdirs() }
         val assetId = vjson.optJSONObject("assetIndex")?.optString("id") ?: ""
-        val javaBin = File(RuntimeManager.runtimeDir(ctx, major), "bin/java").absolutePath
+        val javaBin = RuntimeManager.javaExec(ctx, major).absolutePath
         val natives = File(nativesDir(ctx), "lwjgl-3.3.3-natives/arm64-v8a").absolutePath
         val cmd = mutableListOf(javaBin,
             "-Xmx${inst.ramMb}M", "-Xms512M",
@@ -159,8 +161,9 @@ object GameLauncher {
         }
         RuntimeManager.fixPermissions(RuntimeManager.runtimeDir(ctx, major))
         val p = try { pb.start() } catch (e: Exception) {
-            // W^X fallback: run the PIE java binary through the system
-            // linker, which is allowed to load it (error=13 workaround).
+            // Last-resort fallback only (old APK without native launcher):
+            // linker64. On Android 14 this also gets Permission denied for
+            // writable-dir binaries - the real fix is liblama_java*.so.
             emit("Direct java exec blocked (${e.message}) - retrying via /system/bin/linker64")
             val linker = if (File("/system/bin/linker64").exists()) "/system/bin/linker64" else "/system/bin/linker"
             val cmd2 = mutableListOf(linker) + cmd

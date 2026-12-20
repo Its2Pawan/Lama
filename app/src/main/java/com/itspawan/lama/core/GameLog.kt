@@ -73,6 +73,11 @@ object GameLog {
         val text = (if (start >= 0) lines.drop(start) else lines).joinToString("\n")
         val out = mutableListOf<String>()
         when {
+            text.contains("Permission denied") || text.contains("error=13") ->
+                out.add("DIAGNOSIS: Android W^X blocked executing Java from a writable " +
+                    "directory. This build execs liblama_java<major>.so from " +
+                    "nativeLibraryDir instead; if the header shows nativeLauncher=false, " +
+                    "this APK was built without the prepack - install the latest build.")
             text.contains("libjli.so") || text.contains("CANNOT LINK EXECUTABLE") ||
                 Regex("""library "[^"]+[.]so" not found""").containsMatchIn(text) ->
                 out.add("DIAGNOSIS: the Java binary could not load its own native library " +
@@ -99,9 +104,6 @@ object GameLog {
                     "class name is in the stack trace above; usually a library did not download.")
             text.contains("OutOfMemoryError") ->
                 out.add("DIAGNOSIS: JVM ran out of memory. Lower RAM in Manage or close other apps.")
-            text.contains("Permission denied") || text.contains("error=13") ->
-                out.add("DIAGNOSIS: Android blocked executing the Java binary (W^X). " +
-                    "Reinstall the latest Lama APK so Java re-extracts to codeCacheDir.")
             else ->
                 out.add("DIAGNOSIS: no known pattern matched. The last error lines above " +
                     "are the real cause; share this log.")

@@ -55,11 +55,35 @@ fetch() { # name url sha256
   STATUS="$STATUS \"$name\": \"bundled\","
 }
 
+# W^X fix (Boss log 1.3.4, Android 14): targetSdk 29+ cannot exec ANY
+# file in a writable dir (filesDir AND codeCacheDir both error=13, and
+# linker64 gets Permission denied too). The only executable location is
+# nativeLibraryDir, where Android extracts jniLibs .so files. So each
+# JRE's bin/java launcher is ALSO packed as liblama_java<major>.so in
+# jniLibs (same trick class as other mobile launchers, own naming/code).
+# The rest of the JRE (libjli/libjvm/classes) stays in the asset zip and
+# is found via JAVA_HOME + LD_LIBRARY_PATH at runtime.
+install_java_launcher() { # major zipfile
+  local major="$1" zip="$2"
+  local out="app/src/main/jniLibs/arm64-v8a/liblama_java$major.so"
+  mkdir -p app/src/main/jniLibs/arm64-v8a
+  if ! unzip -p "$zip" bin/java > "$out.tmp" 2>/dev/null || [ ! -s "$out.tmp" ]; then
+    echo "::error::jre$major zip has no bin/java to pack as $out"; exit 1
+  fi
+  # Sanity: must be an ELF binary, not a script/error page.
+  if [ "$(head -c 4 "$out.tmp" | od -An -tx1 | tr -d ' \n')" != "7f454c46" ]; then
+    echo "::error::jre$major bin/java is not ELF - refusing to pack launcher"; exit 1
+  fi
+  mv "$out.tmp" "$out"; chmod 755 "$out"
+  echo "Lama prepack: Java $major launcher -> $out ($(du -h "$out" | cut -f1), execs from nativeLibraryDir)"
+}
+
 pack_jre() { # major url sha
   local major="$1"
   # Cache: already packed (e.g. previous local/CI run) -> skip download.
   if [ -s "$ASSETS/jre$major-arm64.zip" ] && [ "$(stat -c%s "$ASSETS/jre$major-arm64.zip" 2>/dev/null || echo 0)" -gt 1048576 ] && [ "${FORCE_PREPACK:-0}" != "1" ]; then
     echo "Lama prepack: jre$major already packed ($(du -h "$ASSETS/jre$major-arm64.zip" | cut -f1)) - cache hit, download skipped."
+    install_java_launcher "$major" "$ASSETS/jre$major-arm64.zip"
     STATUS="$STATUS \"jre$major\": \"bundled\","
     return 0
   fi
@@ -76,6 +100,7 @@ pack_jre() { # major url sha
   root="$(dirname "$root")"
   [ -n "$root" ] && [ -d "$root" ] || { echo "::error::jre$major archive has no bin/java"; exit 1; }
   (cd "$root" && zip -qr "$OLDPWD/$ASSETS/jre$major-arm64.zip" .)
+  install_java_launcher "$major" "$ASSETS/jre$major-arm64.zip"
   echo "Lama prepack: packed $ASSETS/jre$major-arm64.zip ($(du -h "$ASSETS/jre$major-arm64.zip" | cut -f1))"
 }
 

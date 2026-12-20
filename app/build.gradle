@@ -11,8 +11,8 @@ android {
         applicationId "com.itspawan.lama"
         minSdk 26
         targetSdk 34
-        versionCode 13
-        versionName "1.3.5"
+        versionCode 14
+        versionName "1.3.6"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
     }
     // Lama by Its2Pawan - release APK is ALWAYS signed + installable.
@@ -96,7 +96,11 @@ tasks.register("fetchRuntime") {
             return
         }
         def lamaNative = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libng_gl4es.so").asFile
-        if (lamaJreZips.every { it.exists() && it.length() > 1024 * 1024 } && lamaNative.exists()) {
+        // W^X: java launchers must be jniLibs .so (nativeLibraryDir exec).
+        def lamaJavaLaunchers = [8, 17, 21].collect {
+            layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/liblama_java${it}.so").asFile }
+        if (lamaJreZips.every { it.exists() && it.length() > 1024 * 1024 } && lamaNative.exists() &&
+                lamaJavaLaunchers.every { it.exists() && it.length() > 10240 }) {
             logger.lifecycle("Lama prepack: Java 8/17/21 already packed " +
                 "(${lamaJreZips.sum { it.length() } / 1048576} MB) - download skipped (cache).")
             return

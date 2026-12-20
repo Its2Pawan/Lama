@@ -24,6 +24,17 @@ object RuntimeManager {
     // error=13 Permission denied on targetSdk 29+. codeCacheDir is the
     // directory Android reserves for executable code.
     fun runtimeDir(ctx: Context, major: Int) = File(ctx.codeCacheDir, "runtimes/jre$major")
+    // W^X (Android 14 log): exec from codeCacheDir is ALSO Permission
+    // denied on targetSdk 29+, linker64 included. The Java launcher is
+    // packed at build time as jniLibs liblama_java<major>.so, extracted
+    // by Android into nativeLibraryDir - the one exec-allowed location.
+    // JRE libs/classes still come from runtimeDir via JAVA_HOME/LD path.
+    fun javaLauncher(ctx: Context, major: Int): File =
+        File(ctx.applicationInfo.nativeLibraryDir, "liblama_java$major.so")
+    fun javaExec(ctx: Context, major: Int): File {
+        val native = javaLauncher(ctx, major)
+        return if (native.exists()) native else File(runtimeDir(ctx, major), "bin/java")
+    }
     // chmod +x recursively on bin files and every .so (zip extract
     // drops unix permissions, so bin/java is not executable otherwise).
     // NOTE: line comments only here - a slash-star inside a Kotlin block
