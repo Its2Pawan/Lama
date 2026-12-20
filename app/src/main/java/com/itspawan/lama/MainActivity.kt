@@ -290,7 +290,7 @@ fun App(store: Store) {
                                     Screen.Replays -> ReplaysScreen(store)
                                     Screen.Controls -> ControlsScreen(store, instances) { persist() }
                                     Screen.Manage -> ManageScreen(store, instances, selected) { persist() }
-                                    Screen.Accounts -> AccountsScreen(accounts, account, { account = it }, { persist() })
+                                    Screen.Accounts -> AccountsScreen(store, accounts, account, { account = it }, { persist() })
                                     Screen.Settings -> SettingsScreen(store, theme, { theme = it; persist() }, bgUri, { bgUri = it; store.bgImage = it })
                                     Screen.About -> AboutScreen()
                                 }

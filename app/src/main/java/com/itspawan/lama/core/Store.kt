@@ -32,13 +32,17 @@ class Store(val ctx: Context) {
         return out.ifEmpty { mutableListOf(Instance()) }
     }
     fun saveAccounts(list: List<Account>) {
-        val arr = JSONArray(); list.forEach { arr.put(JSONObject().apply { put("id", it.id); put("u", it.username); put("t", it.type) }) }
+        val arr = JSONArray(); list.forEach { arr.put(JSONObject().apply {
+            put("id", it.id); put("u", it.username); put("t", it.type)
+            put("uuid", it.uuid); put("icon", it.iconUri); put("banner", it.bannerUri) }) }
         prefs.edit().putString("accounts", arr.toString()).apply()
     }
     fun loadAccounts(): MutableList<Account> {
         val raw = prefs.getString("accounts", null) ?: return mutableListOf(Account(username = "Its2Pawan"))
         val arr = JSONArray(raw); val out = mutableListOf<Account>()
-        for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); out += Account(o.optString("id"), o.optString("u"), o.optString("t", "Local")) }
+        for (i in 0 until arr.length()) { val o = arr.getJSONObject(i)
+            out += Account(o.optString("id"), o.optString("u"), o.optString("t", "Local"),
+                o.optString("uuid"), o.optString("icon"), o.optString("banner")) }
         return out.ifEmpty { mutableListOf(Account(username = "Its2Pawan")) }
     }
     fun saveControls(list: List<ControlButton>) = prefs.edit().putString("controls", ControlsJson.export(list)).apply()
@@ -92,6 +96,13 @@ class Store(val ctx: Context) {
         o.optDouble("scale", 1.0).toFloat(), o.optDouble("anim", 1.0).toFloat()) }
 
     /** Replay mic-mix toggle (needs RECORD_AUDIO, asked in Manage screen). */
+    // Azure app (public client) id for Microsoft device-code sign-in.
+    // Entered by the user; no client secret is ever stored.
+    var msClientId: String get() = prefs.getString("ms_client_id", "") ?: ""
+        set(v) = prefs.edit().putString("ms_client_id", v.trim()).apply()
+    // Version search is OFF by default; user enables it with the toggle.
+    var versionSearchEnabled: Boolean get() = prefs.getBoolean("version_search", false)
+        set(v) = prefs.edit().putBoolean("version_search", v).apply()
     var micMix: Boolean get() = prefs.getBoolean("mic_mix", false); set(v) = prefs.edit().putBoolean("mic_mix", v).apply()
     var onboarded: Boolean get() = prefs.getBoolean("onboarded", false); set(v) = prefs.edit().putBoolean("onboarded", v).apply()
     var bgImage: String? get() = prefs.getString("bg", null); set(v) = prefs.edit().putString("bg", v).apply()

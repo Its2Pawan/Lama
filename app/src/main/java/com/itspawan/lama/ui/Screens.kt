@@ -37,6 +37,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import com.itspawan.lama.core.*
 import com.itspawan.lama.ui.*
 import kotlinx.coroutines.*
@@ -59,6 +61,9 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
     var refreshVersions by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf("release") }
     var query by remember { mutableStateOf("") }
+    // Search is disabled by default; the user enables it with this toggle.
+    var searchEnabled by remember { mutableStateOf(store.versionSearchEnabled) }
+    val versionListState = rememberLazyListState()
     var dlProgress by remember { mutableFloatStateOf(-1f) }
     var dlLabel by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -133,7 +138,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                         Text("RAM ${ram.toInt()} MB", fontSize = 12.sp, color = Color(0xFFC2CED8))
                         Slider(ram, { ram = it; inst.ramMb = it.toInt() }, valueRange = 512f..8192f, onValueChangeFinished = persist)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("Vanilla", "Fabric", "Forge", "Quilt", "NeoForge").forEach { l ->
+                            LOADERS.forEach { l ->
                                 FilterChip(inst.loader == l, { inst.loader = l; persist() }, label = { Text(l) }) }
                         }
                     }
@@ -147,8 +152,27 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                     IconButton(onClick = { refreshVersions++ }) {
                         Icon(Icons.Default.Refresh, "Refresh versions") }
                 }
-                OutlinedTextField(query, { query = it }, label = { Text("Search versions") },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                // Mod loader selector for the selected instance (persisted).
+                Text("Mod loader", color = Color(0xFFC2CED8), fontSize = 13.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LOADERS.forEach { l ->
+                        FilterChip(instances.getOrNull(selected)?.loader == l, {
+                            instances.getOrNull(selected)?.let { it.loader = l; persist() }
+                        }, label = { Text(l, fontSize = 13.sp) }) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Search versions", Modifier.weight(1f), fontSize = 14.sp)
+                    Switch(checked = searchEnabled, onCheckedChange = {
+                        searchEnabled = it; store.versionSearchEnabled = it
+                        if (!it) query = ""
+                    })
+                }
+                if (searchEnabled) {
+                    OutlinedTextField(query, { query = it }, label = { Text("Search versions") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true)
+                }
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -157,8 +181,15 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                             label = { Text(f.replace("_", " "), fontSize = 13.sp) }) }
                 }
                 Spacer(Modifier.height(6.dp))
-                val shown = remember(versions, filter, query) {
-                    versions.filter { it.second == filter && it.first.contains(query, true) }.take(300)
+                val shown = remember(versions, filter, query, searchEnabled) {
+                    versions.filter { it.second == filter &&
+                        (!searchEnabled || it.first.contains(query, true)) }.take(300)
+                }
+                // Direct scroll: jump straight to the selected version.
+                val selVersion = instances.getOrNull(selected)?.version
+                LaunchedEffect(shown, selVersion) {
+                    val idx = shown.indexOfFirst { it.first == selVersion }
+                    if (idx >= 0) versionListState.scrollToItem(idx)
                 }
                 Text(when {
                     loadingVersions -> "Loading versions..."
@@ -168,7 +199,16 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                 if (loadingVersions) {
                     Spacer(Modifier.height(10.dp)); CircularProgressIndicator()
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+                OutlinedButton(onClick = {
+                    val idx = shown.indexOfFirst { it.first == selVersion }
+                    if (idx >= 0) scope.launch { versionListState.animateScrollToItem(idx) }
+                }, enabled = shown.any { it.first == selVersion },
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
+                    Icon(Icons.Default.MyLocation, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp)); Text("Scroll to selected", fontSize = 13.sp) }
+                Spacer(Modifier.height(4.dp))
+                LazyColumn(state = versionListState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(shown, key = { it.first + it.second }) { (v, type) ->
@@ -391,34 +431,219 @@ fun ReplaysScreen(store: Store) {
 }
 
 @Composable
-fun AccountsScreen(accounts: MutableList<Account>, selected: Int, onSelect: (Int) -> Unit, persist: () -> Unit) {
+fun AccountsScreen(store: Store, accounts: MutableList<Account>, selected: Int,
+                   onSelect: (Int) -> Unit, persist: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
+    var clientId by remember { mutableStateOf(store.msClientId) }
+    var signingIn by remember { mutableStateOf(false) }
+    var deviceCodeText by remember { mutableStateOf("") }
+    val current = accounts.getOrNull(selected)
+
+    // Image pickers with persistable permission so icon/banner survive restarts.
+    fun takePermission(uri: Uri) {
+        runCatching {
+            ctx.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+    val iconPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && current != null) {
+            takePermission(uri); current.iconUri = uri.toString(); persist()
+            msg = "Profile icon updated for ${current.username}."
+        }
+    }
+    val bannerPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && current != null) {
+            takePermission(uri); current.bannerUri = uri.toString(); persist()
+            msg = "Profile banner updated for ${current.username}."
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
-        Title("Accounts", "Local profiles work offline. Microsoft sign-in uses the official device-code flow.")
-        LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 24.dp)) {
-            itemsIndexed(accounts, key = { _, a -> a.id }) { i, a ->
-                Panel { Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center) { Text(a.username.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 22.sp) }
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) { Text(a.username, fontWeight = FontWeight.Bold); Text(a.type, color = Color(0xFFC2CED8)) }
-                    Button(onClick = { onSelect(i) }, enabled = i != selected) { Text(if (i == selected) "Active" else "Use") }
-                    IconButton(onClick = { if (accounts.size > 1) { accounts.removeAt(i); persist() } }) {
-                        Icon(Icons.Default.Delete, "Remove", tint = Color(0xFFFF5C7A)) }
-                } }
+        Title("Accounts", "Profiles on the left, profile info on the right. " +
+            "Local profiles work offline; Microsoft uses the official device-code sign-in.")
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Left half: profiles list
+            Panel2(Modifier.weight(1f).fillMaxHeight()) {
+                Text("Profiles", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)) {
+                    itemsIndexed(accounts, key = { _, a -> a.id }) { i, a ->
+                        Row(Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (i == selected)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                else Color(0xFF141414))
+                            .clickable { onSelect(i) }
+                            .defaultMinSize(minHeight = 56.dp)
+                            .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            ProfileIcon(a, 44)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(a.username, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                                Text(a.type + if (i == selected) " · active" else "",
+                                    color = Color(0xFFC2CED8), fontSize = 13.sp)
+                            }
+                            if (i == selected) Icon(Icons.Default.CheckCircle, "Active",
+                                tint = MaterialTheme.colorScheme.primary)
+                            IconButton(onClick = {
+                                if (accounts.size > 1) { accounts.removeAt(i); persist() }
+                            }) { Icon(Icons.Default.Delete, "Remove", tint = Color(0xFFFF5C7A)) }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Local username") },
+                        modifier = Modifier.weight(1f), singleLine = true)
+                    Button(onClick = {
+                        if (name.isNotBlank()) {
+                            accounts.add(Account(username = name.trim()))
+                            onSelect(accounts.lastIndex); name = ""; persist()
+                        }
+                    }, modifier = Modifier.defaultMinSize(minHeight = 52.dp)) { Text("Add local") }
+                }
+            }
+            // Right half: selected profile info, banner + icon on top
+            Panel2(Modifier.weight(1f).fillMaxHeight()) {
+                if (current == null) {
+                    Text("No profile selected.", color = Color(0xFFC2CED8))
+                } else {
+                    Box(Modifier.fillMaxWidth().height(110.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer)) {
+                        if (current.bannerUri.isNotEmpty())
+                            AsyncImage(model = Uri.parse(current.bannerUri),
+                                contentDescription = "Profile banner",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop)
+                        else Text("Banner", color = Color(0xFFC2CED8),
+                            modifier = Modifier.align(Alignment.Center))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ProfileIcon(current, 64)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(current.username, fontWeight = FontWeight.Bold, fontSize = 22.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                            Text(current.type + " profile", color = Color(0xFFC2CED8), fontSize = 14.sp)
+                            if (current.uuid.isNotEmpty())
+                                Text("UUID " + current.uuid, color = Color(0xFF93A3B0),
+                                    fontSize = 12.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { iconPicker.launch(arrayOf("image/*")) },
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                            Icon(Icons.Default.Image, null); Spacer(Modifier.width(6.dp))
+                            Text("Change icon") }
+                        OutlinedButton(onClick = { bannerPicker.launch(arrayOf("image/*")) },
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                            Icon(Icons.Default.Panorama, null); Spacer(Modifier.width(6.dp))
+                            Text("Change banner") }
+                        if (current.iconUri.isNotEmpty() || current.bannerUri.isNotEmpty())
+                            OutlinedButton(onClick = {
+                                current.iconUri = ""; current.bannerUri = ""; persist()
+                            }, modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                Text("Reset images") }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("Microsoft sign-in", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("Uses Microsoft device-code sign-in in your browser. Lama never sees " +
+                    "your password. Paste your Azure app (public client) id once; it is " +
+                    "saved on this device only.",
+                    color = Color(0xFFC2CED8), fontSize = 13.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(clientId, { clientId = it },
+                    label = { Text("Azure app client id") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = {
+                        if (clientId.isBlank()) {
+                            msg = "Paste your Azure app client id first, then tap Microsoft sign-in."
+                            return@Button
+                        }
+                        store.msClientId = clientId
+                        signingIn = true; deviceCodeText = ""
+                        msg = "Asking Microsoft for a sign-in code..."
+                        scope.launch(Dispatchers.IO) {
+                            try {
+                                val device = MicrosoftAuth.requestDeviceCode(clientId.trim())
+                                withContext(Dispatchers.Main) {
+                                    deviceCodeText = device.userCode
+                                    msg = "Open ${device.verificationUri} and enter code " +
+                                        "${device.userCode}. Waiting for sign-in..."
+                                    runCatching {
+                                        ctx.startActivity(Intent(Intent.ACTION_VIEW,
+                                            Uri.parse(device.verificationUri)))
+                                    }
+                                }
+                                val token = MicrosoftAuth.pollForToken(clientId.trim(), device)
+                                val profile = MicrosoftAuth.fetchMinecraftProfile(token)
+                                withContext(Dispatchers.Main) {
+                                    val existing = accounts.indexOfFirst {
+                                        it.type == "Microsoft" && it.uuid == profile.uuid }
+                                    if (existing >= 0) {
+                                        accounts[existing].username = profile.name
+                                        onSelect(existing)
+                                    } else {
+                                        accounts.add(Account(username = profile.name,
+                                            type = "Microsoft", uuid = profile.uuid))
+                                        onSelect(accounts.lastIndex)
+                                    }
+                                    persist(); signingIn = false; deviceCodeText = ""
+                                    msg = "Signed in as ${profile.name} (Microsoft)."
+                                }
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) {
+                                    signingIn = false; deviceCodeText = ""
+                                    msg = "Microsoft sign-in failed: ${e.message}"
+                                }
+                            }
+                        }
+                    }, enabled = !signingIn,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                        Icon(Icons.Default.Login, null); Spacer(Modifier.width(6.dp))
+                        Text(if (signingIn) "Waiting for sign-in..." else "Microsoft sign-in") }
+                    if (deviceCodeText.isNotEmpty())
+                        Text("Code: $deviceCodeText", fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
+                }
+                if (msg.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(msg, color = Color(0xFFD3DEE7), fontSize = 14.sp, lineHeight = 19.sp)
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text("Local username") },
-                modifier = Modifier.widthIn(min = 200.dp, max = 340.dp), singleLine = true)
-            Button(onClick = { if (name.isNotBlank()) { accounts.add(Account(username = name.trim())); name = ""; persist() } }) { Text("Add local") }
-            OutlinedButton(onClick = { msg = "Microsoft device-code sign-in opens microsoft.com/link in your browser. Token storage uses Android Keystore. Complete sign-in there, then return here." }) {
-                Text("Microsoft sign-in") }
-        }
-        if (msg.isNotEmpty()) { Spacer(Modifier.height(10.dp)); Text(msg, color = Color(0xFFD3DEE7)) }
+    }
+}
+
+@Composable
+private fun ProfileIcon(account: Account, sizeDp: Int) {
+    Box(Modifier.size(sizeDp.dp).clip(RoundedCornerShape(12.dp))
+        .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center) {
+        if (account.iconUri.isNotEmpty())
+            AsyncImage(model = Uri.parse(account.iconUri),
+                contentDescription = "Profile icon",
+                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Text(account.username.take(1).uppercase(), fontWeight = FontWeight.Bold,
+            fontSize = (sizeDp / 2).sp)
     }
 }
 

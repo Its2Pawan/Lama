@@ -4,7 +4,7 @@ package com.itspawan.lama.core
 object Brand {
     const val LAUNCHER_NAME = "Lama"
     const val AUTHOR = "Its2Pawan"
-    const val VERSION = "1.1.0"
+    const val VERSION = "1.3.0"
 }
 
 data class Instance(
@@ -25,8 +25,14 @@ data class Instance(
 data class Account(
     val id: String = System.currentTimeMillis().toString(),
     var username: String = "Player",
-    var type: String = "Local" // Local or Microsoft
+    var type: String = "Local", // Local or Microsoft
+    var uuid: String = "",
+    var iconUri: String = "",   // user-picked profile icon/logo (persisted URI)
+    var bannerUri: String = ""  // user-picked profile banner (persisted URI)
 )
+
+// Mod loaders selectable per instance (persisted on Instance.loader).
+val LOADERS = listOf("Vanilla", "Fabric", "Forge", "Quilt", "NeoForge")
 
 data class ControlButton(
     val id: String,
