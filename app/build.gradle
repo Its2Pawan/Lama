@@ -11,8 +11,8 @@ android {
         applicationId "com.itspawan.lama"
         minSdk 26
         targetSdk 34
-        versionCode 16
-        versionName "1.3.8"
+        versionCode 17
+        versionName "1.3.9"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
     }
     // Lama by Its2Pawan - release APK is ALWAYS signed + installable.
@@ -145,6 +145,41 @@ tasks.register("fetchRuntime") {
 
 // Run before any packaging, with the existing (unedited) CI workflow.
 tasks.named("preBuild").configure { dependsOn("fetchRuntime") }
+
+// Compile tiny native JVM launcher (cpp/lama_jvm.c) as PIE named .so
+tasks.register("compileLamaJvm") {
+    group = "lama"
+    description = "Compile liblama_jvm.so native JVM launcher (Lama by Its2Pawan)"
+    def src = layout.projectDirectory.file("src/main/cpp/lama_jvm.c").asFile
+    def out = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/liblama_jvm.so").asFile
+    inputs.file(src); outputs.file(out)
+    doLast {
+        def requested = gradle.startParameter.taskNames.join(" ").toLowerCase()
+        def packaging = ["assemble","bundle","install","compilelamajvm"].any { requested.contains(it) }
+        if (!packaging || project.hasProperty("lamaSkipPrepack")) return
+        def ndkRoots = [System.getenv("ANDROID_NDK_ROOT"), System.getenv("ANDROID_NDK_HOME"),
+            System.getenv("ANDROID_HOME") ? "${System.getenv('ANDROID_HOME')}/ndk" : null,
+            System.getenv("ANDROID_SDK_ROOT") ? "${System.getenv('ANDROID_SDK_ROOT')}/ndk" : null,
+            "/usr/local/lib/android/sdk/ndk", "${System.getProperty('user.home')}/Android/Sdk/ndk"]
+        File clang = null
+        for (root in ndkRoots) {
+            if (!root) continue
+            def f = new File(root)
+            def candidates = f.isDirectory() && f.name == "ndk" ? f.listFiles()?.sort()?.reverse() : [f]
+            for (cand in (candidates ?: [])) {
+                def c = new File(cand, "toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang")
+                if (c.exists()) { clang = c; break }
+            }
+            if (clang) break
+        }
+        if (!clang) throw new GradleException("Lama native JVM: Android NDK clang not found (set ANDROID_NDK_ROOT). Cannot build liblama_jvm.so; refusing to ship launcher that cannot start Java.")
+        out.parentFile.mkdirs()
+        exec { commandLine clang.absolutePath, "-O2", "-fPIE", "-pie", "-Wall",
+            "-o", out.absolutePath, src.absolutePath, "-ldl", "-llog" }
+        logger.lifecycle("Lama native JVM launcher compiled: ${out} (${out.length()} bytes)")
+    }
+}
+tasks.named("preBuild").configure { dependsOn("compileLamaJvm") }
 dependencies {
     implementation "androidx.core:core-ktx:1.13.1"
     implementation "androidx.activity:activity-compose:1.9.2"

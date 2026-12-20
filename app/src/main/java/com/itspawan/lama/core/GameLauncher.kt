@@ -58,10 +58,9 @@ object GameLauncher {
             .filter { it.name.endsWith(".jar") }.toList()
         GameLog.begin(ctx, listOf(
             "Instance: ${inst.name} - Minecraft ${inst.version} - loader ${inst.loader} - Java $major - RAM ${inst.ramMb} MB - renderer ${inst.renderer}",
-            "Java exec: ${RuntimeManager.javaExec(ctx, major).absolutePath} " +
-                "exists=${RuntimeManager.javaExec(ctx, major).exists()} " +
-                "nativeLauncher=${RuntimeManager.javaLauncher(ctx, major).exists()} " +
-                "(nativeLibraryDir is the only W^X exec-allowed dir)",
+            "Java exec: ${nativeJvm(ctx).absolutePath} " +
+                "exists=${nativeJvm(ctx).exists()} nativeJvm=${nativeJvm(ctx).exists()} " +
+                "(in-process libjvm launcher; OpenJDK bin/java re-exec is W^X blocked)",
             "LWJGL natives: ${nativesPath.absolutePath} exists=${nativesPath.exists()} " +
                 "libs=${nativesPath.list()?.sorted()?.joinToString(",") ?: "none"}",
             "Renderer lib: libng_gl4es.so exists=${rendererReady(ctx)} in ${ctx.applicationInfo.nativeLibraryDir}",
@@ -109,7 +108,7 @@ object GameLauncher {
 
         val gameDir = File(ctx.filesDir, "instances/${inst.id}").apply { mkdirs() }
         val assetId = vjson.optJSONObject("assetIndex")?.optString("id") ?: ""
-        val javaBin = RuntimeManager.javaExec(ctx, major).absolutePath
+        val javaBin = if (nativeJvm(ctx).exists()) nativeJvm(ctx).absolutePath else RuntimeManager.javaExec(ctx, major).absolutePath
         val natives = File(nativesDir(ctx), "lwjgl-3.3.3-natives/arm64-v8a").absolutePath
         val cmd = mutableListOf(javaBin,
             "-Xmx${inst.ramMb}M", "-Xms512M",
@@ -121,7 +120,7 @@ object GameLauncher {
             "-Dawt.toolkit=net.java.openjdk.cacio.ctc.CTCToolkit",
             "-Dcacio.managed.screensize=${1280}x${720}",
             "-Duser.home=${gameDir.absolutePath}",
-            "-Dos.name=Linux", "-Dos.arch=aarch64")
+            "-Djava.home=${jreRoot.absolutePath}", "-Dos.name=Linux", "-Dos.arch=aarch64")
         val glLib = File(ctx.applicationInfo.nativeLibraryDir, "libng_gl4es.so")
         if (glLib.exists()) cmd.add("-Dorg.lwjgl.opengl.libname=${glLib.absolutePath}")
         val glfwLib = File(natives, "libglfw.so")
@@ -149,7 +148,13 @@ object GameLauncher {
         emit("LD_LIBRARY_PATH=$ldPath")
         pb.environment().apply {
             put("HOME", gameDir.absolutePath)
-            put("JAVA_HOME", jreRoot.absolutePath)
+            // No JAVA_HOME re-exec path: native launcher loads libjvm directly.
+            put("LAMA_LIBJVM", RuntimeManager.findLib(jreRoot, "libjvm.so")?.absolutePath ?: "")
+            put("LAMA_JRE_LIBDIRS", (jreLibDirs.map { it.absolutePath } +
+                listOf(ctx.applicationInfo.nativeLibraryDir, natives)).distinct().joinToString(":"))
+            val exp = ctx.getSharedPreferences("itspawan", Context.MODE_PRIVATE)
+            put("LAMA_EXP_SURFACE", exp.getBoolean("exp_surface", false).toString())
+            put("LAMA_EXP_ZINK", exp.getBoolean("exp_zink", false).toString())
             put("LD_LIBRARY_PATH", ldPath)
             put("PATH", File(jreRoot, "bin").absolutePath + ":" + (get("PATH") ?: "/system/bin"))
             // GL4ES renderer (desktop OpenGL -> OpenGL ES translation)
@@ -184,6 +189,48 @@ object GameLauncher {
             log("JVM exited with code $code - see game screen log / Share log")
         }.start()
         return p
+    }
+
+
+    fun nativeJvm(ctx: Context) =
+        File(ctx.applicationInfo.nativeLibraryDir, "liblama_jvm.so")
+
+    // Execute a user-picked .jar (installer/mod tool) with bundled Java
+    // through the same in-process native JVM launcher. Main-Class is read
+    // from the jar manifest; output goes to the shared log.
+    fun executeJar(ctx: Context, jar: File, major: Int, log: (String) -> Unit): Process? {
+        fun emit(line: String) { GameLog.add(line); log(line) }
+        if (!RuntimeManager.isExtracted(ctx, major))
+            RuntimeManager.ensureReady(ctx, major) { _, label -> emit(label) }
+        val mainClass = try {
+            java.util.jar.JarFile(jar).use { it.manifest?.mainAttributes?.getValue("Main-Class") }
+        } catch (e: Exception) { null }
+        if (mainClass.isNullOrBlank()) { emit("Execute jar: no Main-Class in ${jar.name} manifest"); return null }
+        val jreRoot = RuntimeManager.runtimeDir(ctx, major)
+        val jreLibDirs = RuntimeManager.libraryDirs(ctx, major)
+        val natives = File(nativesDir(ctx), "lwjgl-3.3.3-natives/arm64-v8a").absolutePath
+        val exe = if (nativeJvm(ctx).exists()) nativeJvm(ctx) else RuntimeManager.javaExec(ctx, major)
+        val cmd = listOf(exe.absolutePath, "-Xmx1024M",
+            "-Djava.home=${jreRoot.absolutePath}",
+            "-Djava.library.path=$natives:${ctx.applicationInfo.nativeLibraryDir}",
+            "-cp", jar.absolutePath, mainClass)
+        emit("Execute jar: ${jar.name} main=$mainClass java=$major exe=${exe.name}")
+        val pb = ProcessBuilder(cmd).directory(jar.parentFile).redirectErrorStream(true)
+        pb.environment().apply {
+            put("HOME", jar.parentFile?.absolutePath ?: ctx.filesDir.absolutePath)
+            put("LAMA_LIBJVM", RuntimeManager.findLib(jreRoot, "libjvm.so")?.absolutePath ?: "")
+            put("LAMA_JRE_LIBDIRS", (jreLibDirs.map { it.absolutePath } +
+                listOf(ctx.applicationInfo.nativeLibraryDir, natives)).distinct().joinToString(":"))
+            put("LD_LIBRARY_PATH", (jreLibDirs.map { it.absolutePath } +
+                listOf(ctx.applicationInfo.nativeLibraryDir, natives)).distinct().joinToString(":"))
+        }
+        val proc = pb.start(); process = proc
+        Thread {
+            try { proc.inputStream.bufferedReader().forEachLine { emit(it) } } catch (e: Exception) {}
+            val code = try { proc.waitFor() } catch (e: Exception) { -1 }
+            emit("Execute jar finished with code $code")
+        }.start()
+        return proc
     }
 
     fun isAlive(): Boolean = try { process?.isAlive == true } catch (e: Exception) { false }

@@ -135,6 +135,9 @@ class Store(val ctx: Context) {
     // Version search is OFF by default; user enables it with the toggle.
     var versionSearchEnabled: Boolean get() = prefs.getBoolean("version_search", false)
         set(v) = prefs.edit().putBoolean("version_search", v).apply()
+    var expSurface: Boolean get() = prefs.getBoolean("exp_surface", false); set(v) = prefs.edit().putBoolean("exp_surface", v).apply()
+    var expZink: Boolean get() = prefs.getBoolean("exp_zink", false); set(v) = prefs.edit().putBoolean("exp_zink", v).apply()
+    var expFpsOverlay: Boolean get() = prefs.getBoolean("exp_fps", false); set(v) = prefs.edit().putBoolean("exp_fps", v).apply()
     var micMix: Boolean get() = prefs.getBoolean("mic_mix", false); set(v) = prefs.edit().putBoolean("mic_mix", v).apply()
     var onboarded: Boolean get() = prefs.getBoolean("onboarded", false); set(v) = prefs.edit().putBoolean("onboarded", v).apply()
     var bgImage: String? get() = prefs.getString("bg", null); set(v) = prefs.edit().putString("bg", v).apply()

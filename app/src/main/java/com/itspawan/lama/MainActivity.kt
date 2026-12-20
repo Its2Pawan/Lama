@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
+import androidx.core.content.FileProvider
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -140,7 +142,7 @@ fun App(store: Store) {
                                 when (s) {
                                     Screen.Play -> PlayScreen(store, instances, selected, { selected = it; persist() },
                                         accounts, account, { account = it; persist() }, { persist() },
-                                        status, compact, preparing, prepLabel, prepProgress) {
+                                        status, compact, preparing, prepLabel, prepProgress, onNavigate = { screen = it }) {
                                         val inst = instances.getOrNull(selected)
                                         if (inst == null) { status = "Create an instance first." }
                                         else if (!launchRunning) {
@@ -298,7 +300,7 @@ fun App(store: Store) {
                                     Screen.Controls -> ControlsScreen(store, instances) { persist() }
                                     Screen.Manage -> ManageScreen(store, instances, selected) { persist() }
                                     Screen.Accounts -> AccountsScreen(store, accounts, account, { account = it }, { persist() })
-                                    Screen.Settings -> SettingsScreen(store, theme, { theme = it; persist() }, bgUri, { bgUri = it; store.bgImage = it })
+                                    Screen.Settings -> SettingsScreen(store, theme, { theme = it; persist() }, bgUri, { bgUri = it; store.bgImage = it }, instances, selected, { persist() }) { screen = it }
                                     Screen.About -> AboutScreen()
                                 }
                             }
@@ -486,123 +488,194 @@ fun PlayScreen(store: Store, instances: List<Instance>, selected: Int,
                onSelectAccount: (Int) -> Unit, persist: () -> Unit,
                status: String, compact: Boolean,
                preparing: Boolean = false, prepLabel: String = "", prepProgress: Float = -1f,
+               onNavigate: (Screen) -> Unit = {},
                onPlay: () -> Unit) {
+    // Pojav-style portrait home, Lama violet/black redesign (own code):
+    // account on top, menu list, instance selector + big PLAY at bottom.
     val inst = instances.getOrNull(selected)
     val account = accounts.getOrNull(accountIdx)
-    // Scrollable column: nothing clips on ~360dp-high landscape phones.
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 24.dp)) {
-        Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = if (compact) 56.dp else 76.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.lama_logo), "Lama logo",
-                Modifier.size(if (compact) 52.dp else 68.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(Brand.LAUNCHER_NAME,
-                    fontSize = if (compact) 28.sp else 34.sp,
-                    lineHeight = if (compact) 34.sp else 40.sp,
-                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                    overflow = TextOverflow.Ellipsis)
-                Text("Minecraft Java Edition, anywhere.", color = Color(0xFFC2CED8), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2)
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var homeMsg by remember { mutableStateOf("") }
+    val jarPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            homeMsg = "Executing jar..."
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val dir = File(ctx.filesDir, "execute").apply { mkdirs() }
+                    val jar = File(dir, "execute-${System.currentTimeMillis()}.jar")
+                    ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        jar.outputStream().use { input.copyTo(it) } }
+                    val major = if (inst?.java == "Auto" || inst == null)
+                        JavaPicker.javaFor(inst?.version ?: "1.12.1")
+                        else inst.java.toIntOrNull() ?: 21
+                    val proc = GameLauncher.executeJar(ctx, jar, major) { }
+                    if (proc != null) "Jar running with Java $major - see Share log for output."
+                    else "Jar has no Main-Class - cannot execute."
+                } catch (e: Exception) { "Execute jar failed: ${e.message}" }
             }
+            homeMsg = result
         }
-        Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-            border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
-            Column(Modifier.padding(18.dp)) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Landscape, null, Modifier.size(34.dp),
-                        tint = MaterialTheme.colorScheme.primary)
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(inst?.name ?: "No instance", style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Version ${inst?.version ?: "-"}  ·  ${inst?.loader ?: ""}  ·  Java " +
-                        "${inst?.let { if (it.java == "Auto") JavaPicker.javaFor(it.version) else it.java } ?: "-"}  ·  ${inst?.ramMb ?: 0} MB",
-                        color = Color(0xFFC2CED8), fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2)
-                    Text("Account: ${account?.username ?: "None"} (${account?.type ?: ""})",
-                        color = Color(0xFFC2CED8), fontSize = 14.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, softWrap = false)
-                }
-              }
-              Spacer(Modifier.height(16.dp))
-              Button(onClick = onPlay, enabled = !preparing,
-                    modifier = Modifier.fillMaxWidth().height(60.dp),
-                    shape = RoundedCornerShape(18.dp)) {
-                    Icon(Icons.Default.PlayArrow, null); Spacer(Modifier.width(8.dp))
-                    Text(if (preparing) "PREPARING..." else "PLAY", fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    }
+    val saveLogLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) try {
+            ctx.contentResolver.openOutputStream(uri)?.use {
+                it.write(GameLog.fullText(ctx).toByteArray()) }
+            homeMsg = "Log saved as .txt"
+        } catch (e: Exception) { homeMsg = "Save log failed: ${e.message}" }
+    }
+    fun shareLog() {
+        try {
+            val f = GameLog.txtFile(ctx)
+            val uri = FileProvider.getUriForFile(ctx, "com.itspawan.lama.files", f)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"; putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "Lama by Its2Pawan - launch log")
+                putExtra(Intent.EXTRA_TEXT, "Lama launch log (Its2Pawan) - game did not start, please check.")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(Intent.createChooser(send, "Share Lama log"))
+        } catch (e: Exception) { homeMsg = "Share log failed: ${e.message}" }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
+            .padding(top = 6.dp, bottom = 12.dp)) {
+            // Top account bar
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
+                border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
+                Row(Modifier.fillMaxWidth().clickable { onNavigate(Screen.Accounts) }
+                    .padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.lama_logo), "Lama logo",
+                        Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Fit)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(account?.username ?: "No account", fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${account?.type ?: ""} account · ${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}",
+                            color = Color(0xFFC2CED8), fontSize = 13.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Default.Person, "Accounts", tint = MaterialTheme.colorScheme.primary)
                 }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        // Interface (instance) + profile (account) + controls preset selection,
-        // right on Play so nothing needs a trip to another screen before PLAY.
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-            border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text("Interface & preset", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Spacer(Modifier.height(8.dp))
-                Text("Interface (instance)", color = Color(0xFFC2CED8), fontSize = 13.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    instances.forEachIndexed { i, it2 ->
-                        FilterChip(selected = i == selected, onClick = { onSelectInstance(i) },
-                            label = { Text("${it2.name} · ${it2.version}", fontSize = 13.sp, maxLines = 1) },
-                            modifier = Modifier.height(36.dp)) }
-                }
-                Text("Profile (account)", color = Color(0xFFC2CED8), fontSize = 13.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+            if (accounts.size > 1) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     accounts.forEachIndexed { i, acc ->
                         FilterChip(selected = i == accountIdx, onClick = { onSelectAccount(i) },
-                            label = { Text("${acc.username} (${acc.type})", fontSize = 13.sp, maxLines = 1) },
+                            label = { Text(acc.username, fontSize = 13.sp, maxLines = 1) },
                             modifier = Modifier.height(36.dp)) }
                 }
-                Text("Controls preset", color = Color(0xFFC2CED8), fontSize = 13.sp)
+            }
+            Spacer(Modifier.height(10.dp))
+            // Menu list
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
+                border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
+                Column {
+                    HomeMenuRow(Icons.Default.Gamepad, "Custom Controls",
+                        "Edit buttons, presets, export/import") { onNavigate(Screen.Controls) }
+                    HomeMenuRow(Icons.Default.Extension, "Mods & Modpacks",
+                        "Download mods for ${inst?.name ?: "instance"}") { onNavigate(Screen.Mods) }
+                    HomeMenuRow(Icons.Default.PlayCircle, "Execute jar",
+                        "Run a .jar (installer/tool) with bundled Java") { jarPicker.launch("*/*") }
+                    HomeMenuRow(Icons.Default.Share, "Share log",
+                        "Send full launch log (.txt)") { shareLog() }
+                    HomeMenuRow(Icons.Default.Save, "Save log",
+                        "Save full log as .txt file") { saveLogLauncher.launch("lama-launch-log.txt") }
+                    HomeMenuRow(Icons.Default.FolderOpen, "Open game directory",
+                        "Mods, saves, resource packs, config") { onNavigate(Screen.Files) }
+                    HomeMenuRow(Icons.Default.GridView, "Instances & Versions",
+                        "Version selector, loader, download") { onNavigate(Screen.Instances) }
+                    HomeMenuRow(Icons.Default.Settings, "Settings",
+                        "Video, controls, Java tweaks, experimental") { onNavigate(Screen.Settings) }
+                }
+            }
+            if (preparing) {
+                Spacer(Modifier.height(12.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101418))) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(prepLabel.ifEmpty { "Preparing Java automatically..." },
+                            color = Color(0xFFCFE8FA), fontSize = 15.sp)
+                        Spacer(Modifier.height(10.dp))
+                        if (prepProgress >= 0f) LinearProgressIndicator(progress = { prepProgress }, Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            val shown = homeMsg.ifEmpty { status }
+            if (shown.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101418))) {
+                    Text(shown, Modifier.padding(16.dp), color = Color(0xFFCFE8FA), fontSize = 15.sp)
+                }
+            }
+        }
+        // Bottom instance selector + big PLAY (always visible)
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
+            border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
+            Column(Modifier.padding(14.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    instances.forEachIndexed { i, it2 ->
+                        FilterChip(selected = i == selected, onClick = { onSelectInstance(i) },
+                            label = { Text("${it2.name} · ${it2.version} · ${it2.loader}",
+                                fontSize = 13.sp, maxLines = 1) },
+                            modifier = Modifier.height(38.dp)) }
+                }
+                Spacer(Modifier.height(6.dp))
                 val profiles = remember(inst?.id) { store.loadProfiles() }
                 var presetTick by remember { mutableIntStateOf(0) }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Controls:", color = Color(0xFFC2CED8), fontSize = 13.sp)
                     profiles.forEach { prof ->
                         val isPreset = inst?.controlProfile == prof.id ||
                             (inst?.controlProfile.isNullOrEmpty() && store.activeProfileId == prof.id)
                         FilterChip(selected = isPreset, onClick = {
-                            inst?.controlProfile = prof.id
-                            store.activeProfileId = prof.id
+                            inst?.controlProfile = prof.id; store.activeProfileId = prof.id
                             persist(); presetTick++
                         }, label = { Text(prof.name, fontSize = 13.sp, maxLines = 1) },
-                            modifier = Modifier.height(36.dp)) }
-                    // presetTick read so the row recomposes after a tap
+                            modifier = Modifier.height(34.dp)) }
                     if (presetTick < 0) Text("")
                 }
-            }
-        }
-        if (preparing) {
-            Spacer(Modifier.height(12.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101418))) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(prepLabel.ifEmpty { "Preparing Java automatically..." },
-                        color = Color(0xFFCFE8FA), fontSize = 15.sp, lineHeight = 21.sp)
-                    Spacer(Modifier.height(10.dp))
-                    if (prepProgress >= 0f) LinearProgressIndicator(progress = { prepProgress }, Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(6.dp))
-                    Text("One-time automatic unpack. No manual step needed.",
-                        color = Color(0xFF93A3B0), fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = onPlay, enabled = !preparing,
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    shape = RoundedCornerShape(18.dp)) {
+                    Icon(Icons.Default.PlayArrow, null, Modifier.size(28.dp)); Spacer(Modifier.width(8.dp))
+                    Text(if (preparing) "PREPARING..." else "PLAY", fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
+                Text("Minecraft ${inst?.version ?: "-"} · Java " +
+                    "${inst?.let { if (it.java == "Auto") JavaPicker.javaFor(it.version) else it.java } ?: "-"} · " +
+                    "${inst?.ramMb ?: 0} MB · ${inst?.renderer ?: ""}",
+                    color = Color(0xFF93A3B0), fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 6.dp))
             }
         }
-        if (status.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101418))) {
-                Text(status, Modifier.padding(16.dp), color = Color(0xFFCFE8FA), fontSize = 15.sp, lineHeight = 21.sp)
-            }
+    }
+}
+
+@Composable
+private fun HomeMenuRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onClick() }
+        .defaultMinSize(minHeight = 58.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, title, Modifier.size(23.dp), tint = MaterialTheme.colorScheme.primary)
         }
-        Spacer(Modifier.height(16.dp))
-        Text("${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR} - Crafted by ${Brand.AUTHOR}",
-            color = Color(0xFF93A3B0), fontSize = 13.sp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Color(0xFFC2CED8), fontSize = 13.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = Color(0xFF93A3B0))
     }
 }

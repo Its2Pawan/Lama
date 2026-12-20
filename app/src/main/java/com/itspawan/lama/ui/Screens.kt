@@ -692,7 +692,9 @@ private fun ProfileIcon(account: Account, sizeDp: Int) {
 }
 
 @Composable
-fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> Unit, bgUri: String?, onBg: (String?) -> Unit) {
+fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> Unit, bgUri: String?, onBg: (String?) -> Unit,
+                   instances: MutableList<Instance> = mutableListOf(), selected: Int = 0,
+                   persist: () -> Unit = {}, onNavigate: (Screen) -> Unit = {}) {
     val clipboard = LocalClipboardManager.current
     var importText by remember { mutableStateOf("") }
     val bgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -700,9 +702,134 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onTheme(theme.copy(font = "Imported")) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Title("Settings", "Appearance changes apply instantly. No restart needed.")
+        Title("Settings", "Video, controls, Java tweaks, misc and experimental.")
+
+        // Pojav-style setting categories, Lama redesign (own code).
+        val inst = instances.getOrNull(selected)
+        var category by remember { mutableStateOf("Video") }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Video", "Controls", "Java Tweaks", "Misc", "Experimental").forEach { c ->
+                FilterChip(category == c, { category = c }, label = { Text(c, maxLines = 1) },
+                    modifier = Modifier.height(38.dp)) }
+        }
+        if (category == "Video") {
+            Panel {
+                Text("Video / Renderer", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                if (inst == null) Text("No instance selected.", color = Color(0xFFC2CED8))
+                else {
+                    var tick by remember { mutableIntStateOf(0) }
+                    Text("Renderer for ${inst.name} (${inst.version})", color = Color(0xFFC2CED8), fontSize = 14.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("Auto", "GL4ES", "Zink (Vulkan)", "ANGLE", "VirGL").forEach { r ->
+                            FilterChip(inst.renderer == r, { inst.renderer = r; persist(); tick++ },
+                                label = { Text(r) }) }
+                    }
+                    var scale by remember(inst.id) { mutableFloatStateOf(inst.resolutionScale.toFloat()) }
+                    Text("Resolution scale ${scale.toInt()}% (lower = more FPS)", fontSize = 14.sp)
+                    Slider(scale, { scale = it }, valueRange = 25f..100f,
+                        onValueChangeFinished = { inst.resolutionScale = scale.toInt(); persist() },
+                        modifier = Modifier.fillMaxWidth().height(36.dp))
+                    if (tick < 0) Text("")
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        if (category == "Controls") {
+            Panel {
+                Text("Control customization", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                val profiles = remember { store.loadProfiles() }
+                val prof = profiles.firstOrNull { it.id == store.activeProfileId } ?: profiles.firstOrNull()
+                if (prof != null) {
+                    var sens by remember(prof.id) { mutableFloatStateOf(prof.sensitivity) }
+                    var haptics by remember(prof.id) { mutableStateOf(prof.haptics) }
+                    var invert by remember(prof.id) { mutableStateOf(prof.invertY) }
+                    Text("Active preset: ${prof.name} · ${prof.buttons.size} buttons", color = Color(0xFFC2CED8))
+                    Text("Look sensitivity ${"%.2f".format(sens)}x", fontSize = 14.sp)
+                    Slider(sens, { sens = it }, valueRange = 0.2f..3f,
+                        onValueChangeFinished = { prof.sensitivity = sens; store.saveProfiles(profiles, prof.id) },
+                        modifier = Modifier.fillMaxWidth().height(36.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Haptics", Modifier.weight(1f))
+                        Switch(haptics, { haptics = it; prof.haptics = it; store.saveProfiles(profiles, prof.id) })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Invert Y (look)", Modifier.weight(1f))
+                        Switch(invert, { invert = it; prof.invertY = it; store.saveProfiles(profiles, prof.id) })
+                    }
+                }
+                Button(onClick = { onNavigate(Screen.Controls) },
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)) {
+                    Text("Open Custom Controls editor") }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        if (category == "Java Tweaks") {
+            Panel {
+                Text("Java Tweaks", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                if (inst == null) Text("No instance selected.", color = Color(0xFFC2CED8))
+                else {
+                    var tick by remember { mutableIntStateOf(0) }
+                    Text("Java version for ${inst.name}", color = Color(0xFFC2CED8), fontSize = 14.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("Auto", "8", "17", "21").forEach { j ->
+                            FilterChip(inst.java == j, { inst.java = j; persist(); tick++ },
+                                label = { Text(j) }) }
+                    }
+                    Text("Auto for ${inst.version} = Java ${JavaPicker.javaFor(inst.version)}.",
+                        color = Color(0xFFC2CED8), fontSize = 13.sp)
+                    var ram by remember(inst.id) { mutableFloatStateOf(inst.ramMb.toFloat()) }
+                    Text("RAM ${ram.toInt()} MB", fontSize = 14.sp)
+                    Slider(ram, { ram = it }, valueRange = 512f..8192f,
+                        onValueChangeFinished = { inst.ramMb = (ram.toInt() / 256) * 256; persist() },
+                        modifier = Modifier.fillMaxWidth().height(36.dp))
+                    var args by remember(inst.id) { mutableStateOf(inst.jvmArgs) }
+                    OutlinedTextField(args, { args = it }, label = { Text("JVM arguments") },
+                        modifier = Modifier.fillMaxWidth())
+                    Button(onClick = { inst.jvmArgs = args; persist() },
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)) { Text("Save JVM args") }
+                    if (tick < 0) Text("")
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        if (category == "Experimental") {
+            Panel {
+                Text("Experimental", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Passed to the game process as environment flags. May break launch - turn off if game exits.",
+                    color = Color(0xFFC2CED8), fontSize = 13.sp)
+                var expSurface by remember { mutableStateOf(store.expSurface) }
+                var expZink by remember { mutableStateOf(store.expZink) }
+                var expFps by remember { mutableStateOf(store.expFpsOverlay) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Native surface bridge", fontWeight = FontWeight.Bold)
+                        Text("LAMA_EXP_SURFACE for GLFW window surface work.", color = Color(0xFFC2CED8), fontSize = 13.sp)
+                    }
+                    Switch(expSurface, { expSurface = it; store.expSurface = it })
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Force Zink renderer flag", fontWeight = FontWeight.Bold)
+                        Text("LAMA_EXP_ZINK env flag for renderer selection.", color = Color(0xFFC2CED8), fontSize = 13.sp)
+                    }
+                    Switch(expZink, { expZink = it; store.expZink = it })
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("FPS overlay flag", fontWeight = FontWeight.Bold)
+                        Text("Saved preference for in-game overlay.", color = Color(0xFFC2CED8), fontSize = 13.sp)
+                    }
+                    Switch(expFps, { expFps = it; store.expFpsOverlay = it })
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        if (category == "Misc") {
         Panel {
-            Text("Theme Studio", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(10.dp))
+            Text("Misc - Theme Studio", fontWeight = FontWeight.Bold, fontSize = 18.sp); Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BuiltInThemes.forEach { t -> FilterChip(theme.name == t.name, { onTheme(t) }, label = { Text(t.name) }) }
             }
@@ -771,6 +898,7 @@ fun SettingsScreen(store: Store, theme: ThemePreset, onTheme: (ThemePreset) -> U
             Text("Log viewer", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text(store.log.ifEmpty { "Generated by ${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}\nNo logs yet." },
                 color = Color(0xFFD3DEE7), fontSize = 12.sp)
+        }
         }
         Spacer(Modifier.height(12.dp))
         Text("${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}", color = Color(0xFF93A3B0), fontSize = 12.sp)

@@ -10,6 +10,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.SurfaceView
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,14 +65,13 @@ class GameActivity : ComponentActivity() {
         setContent {
             GameScreen(title, profile,
                 onExit = { GameLauncher.stop(); finish() },
-                onShareLog = { shareLog() })
+                onShareLog = { shareLog() }, onSaveLog = { })
         }
     }
 
     private fun shareLog() {
         try {
-            val f = GameLog.file(this)
-            if (!f.exists()) { f.parentFile?.mkdirs(); f.writeText(GameLog.snapshot().joinToString("\n")) }
+            val f = GameLog.txtFile(this)
             val uri = FileProvider.getUriForFile(this, "com.itspawan.lama.files", f)
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -88,7 +89,16 @@ class GameActivity : ComponentActivity() {
 
 @Composable
 private fun GameScreen(title: String, profile: ControlProfile,
-                       onExit: () -> Unit, onShareLog: () -> Unit) {
+                       onExit: () -> Unit, onShareLog: () -> Unit, onSaveLog: () -> Unit = {}) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val saveLogLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) try {
+            ctx.contentResolver.openOutputStream(uri)?.use {
+                it.write(GameLog.fullText(ctx).toByteArray()) }
+            GameLog.add("Log saved as .txt")
+        } catch (e: Exception) { GameLog.add("Save log failed: ${e.message}") }
+    }
     var lines by remember { mutableStateOf(GameLog.snapshot()) }
     var exited by remember { mutableStateOf(GameLog.exited) }
     var logVisible by remember { mutableStateOf(true) }
@@ -120,6 +130,8 @@ private fun GameScreen(title: String, profile: ControlProfile,
             }
             Spacer(Modifier.width(6.dp))
             SmallBarButton("Share log", onShareLog)
+            Spacer(Modifier.width(6.dp))
+            SmallBarButton("Save log") { saveLogLauncher.launch("lama-launch-log.txt") }
             Spacer(Modifier.width(6.dp))
             SmallBarButton("Exit game", onExit)
         }

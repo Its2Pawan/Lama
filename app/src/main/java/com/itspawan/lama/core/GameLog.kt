@@ -47,12 +47,26 @@ object GameLog {
         // lines; drop exact consecutive duplicates.
         if (lines.lastOrNull() == clean) return
         lines.add(clean)
-        while (lines.size > 600) lines.removeAt(0)
+        while (lines.size > 5000) lines.removeAt(0)
         try { logFile?.appendText(clean + "\n") } catch (e: Exception) { }
     }
 
     @Synchronized
     fun snapshot(): List<String> = lines.toList()
+
+    // Full log text for save/share .txt (file on disk is complete).
+    @Synchronized
+    fun fullText(ctx: Context): String {
+        val f = file(ctx)
+        val disk = try { if (f.exists()) f.readText() else "" } catch (e: Exception) { "" }
+        return if (disk.isNotBlank()) disk else lines.joinToString("\n") + "\n"
+    }
+
+    // Copy full log to a .txt file for sharing/saving.
+    fun txtFile(ctx: Context): File {
+        val out = File(ctx.filesDir, "logs/lama-launch-log.txt")
+        out.parentFile?.mkdirs(); out.writeText(fullText(ctx)); return out
+    }
 
     @Synchronized
     fun markExited(code: Int) {
@@ -75,9 +89,9 @@ object GameLog {
         when {
             text.contains("Permission denied") || text.contains("error=13") ->
                 out.add("DIAGNOSIS: Android W^X blocked executing Java from a writable " +
-                    "directory. This build execs liblama_java<major>.so from " +
-                    "nativeLibraryDir instead; if the header shows nativeLauncher=false, " +
-                    "this APK was built without the prepack - install the latest build.")
+                    "directory (OpenJDK launcher re-execs JAVA_HOME/bin/java). This build " +
+                    "uses liblama_jvm.so in-process libjvm loading instead; if the header " +
+                    "shows nativeJvm=false, install the latest build.")
             text.contains("libjli.so") || text.contains("CANNOT LINK EXECUTABLE") ||
                 Regex("""library "[^"]+[.]so" not found""").containsMatchIn(text) ->
                 out.add("DIAGNOSIS: the Java binary could not load its own native library " +
