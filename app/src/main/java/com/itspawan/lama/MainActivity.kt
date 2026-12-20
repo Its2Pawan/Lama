@@ -26,7 +26,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.itspawan.lama.core.*
@@ -82,6 +85,15 @@ fun App(store: Store) {
         status = "Java ready. Press PLAY."
     }
     var bgUri by remember { mutableStateOf(store.bgImage) }
+    // Full launch progress (Pojav-style): steps, %, live log, cancel.
+    var launchVisible by remember { mutableStateOf(false) }
+    var launchRunning by remember { mutableStateOf(false) }
+    var launchTitle by remember { mutableStateOf("") }
+    var launchSubtitle by remember { mutableStateOf("") }
+    var launchProgress by remember { mutableFloatStateOf(0f) }
+    val launchSteps = remember { mutableStateListOf<LaunchStep>() }
+    val launchLog = remember { mutableStateListOf<String>() }
+    var launchJob by remember { mutableStateOf<Job?>(null) }
 
     fun persist() { store.saveInstances(instances); store.saveAccounts(accounts); store.saveTheme(theme) }
 
@@ -120,20 +132,134 @@ fun App(store: Store) {
                                         preparing, prepLabel, prepProgress) {
                                         val inst = instances.getOrNull(selected)
                                         if (inst == null) { status = "Create an instance first." }
-                                        else if (!preparing) {
-                                            // PLAY auto-unpacks the needed Java first, with progress.
-                                            preparing = true
-                                            scope.launch {
-                                                val major = if (inst.java == "Auto") JavaPicker.javaFor(inst.version)
-                                                    else inst.java.toIntOrNull() ?: 21
-                                                val ready = withContext(Dispatchers.IO) {
-                                                    RuntimeManager.ensureReady(store.ctx, major) { frac, label ->
-                                                        scope.launch(Dispatchers.Main) { prepProgress = frac; prepLabel = label }
-                                                    }
+                                        else if (!launchRunning) {
+                                            // PLAY opens the full launch progress screen
+                                            // and runs the real pipeline stage by stage.
+                                            val major = if (inst.java == "Auto") JavaPicker.javaFor(inst.version)
+                                                else inst.java.toIntOrNull() ?: 21
+                                            launchSteps.clear(); launchSteps.addAll(defaultLaunchSteps())
+                                            launchLog.clear(); launchProgress = 0f
+                                            launchTitle = "Launching ${inst.name}"
+                                            launchSubtitle = "Minecraft ${inst.version} · ${inst.loader} · Java $major · ${inst.ramMb} MB · ${inst.renderer}"
+                                            launchVisible = true; launchRunning = true
+                                            fun log(line: String) {
+                                                scope.launch(Dispatchers.Main) { launchLog.add(line) }
+                                            }
+                                            fun step(i: Int, state: LaunchStepState, detail: String, frac: Float) {
+                                                scope.launch(Dispatchers.Main) {
+                                                    if (i in launchSteps.indices)
+                                                        launchSteps[i] = launchSteps[i].copy(detail = detail, state = state)
+                                                    launchProgress = frac.coerceIn(0f, 1f)
                                                 }
-                                                preparing = false; prepProgress = -1f; prepLabel = ""
-                                                status = if (ready) store.launchCheck(inst) else store.runtimeStatus(major)
-                                                store.log = store.log + "\n[${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}] $status"
+                                            }
+                                            launchJob = scope.launch {
+                                                try {
+                                                    log("[${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}] Launch started: ${inst.name} (${inst.version})")
+                                                    // 1) Java prepare (real unpack progress)
+                                                    step(0, LaunchStepState.Running, "Preparing Java $major...", 0.02f)
+                                                    val ready = withContext(Dispatchers.IO) {
+                                                        RuntimeManager.ensureReady(store.ctx, major) { f, label ->
+                                                            step(0, LaunchStepState.Running, label, 0.02f + 0.18f * f)
+                                                            log(label)
+                                                        }
+                                                    }
+                                                    ensureActive()
+                                                    if (!ready) {
+                                                        step(0, LaunchStepState.Failed, "Java $major not bundled in this APK", 0.05f)
+                                                        log(store.runtimeStatus(major))
+                                                        status = store.runtimeStatus(major)
+                                                        return@launch
+                                                    }
+                                                    step(0, LaunchStepState.Done, "Java $major ready", 0.20f)
+                                                    log("Java $major ready: ${RuntimeManager.runtimeDir(store.ctx, major).absolutePath}")
+
+                                                    // 2-4) Version / libraries / assets (real install or verify)
+                                                    if (!withContext(Dispatchers.IO) { VersionManager.isInstalled(store.ctx, inst.version) }) {
+                                                        step(1, LaunchStepState.Running, "Downloading ${inst.version}...", 0.22f)
+                                                        log("Version ${inst.version} not installed - downloading from Mojang")
+                                                        val result = withContext(Dispatchers.IO) {
+                                                            VersionManager.install(store.ctx, inst.version) { p ->
+                                                                val idx = when {
+                                                                    p.fraction < 0.43f -> 1
+                                                                    p.fraction < 0.88f -> 2
+                                                                    else -> 3
+                                                                }
+                                                                step(idx, LaunchStepState.Running, p.label, 0.20f + 0.55f * p.fraction)
+                                                                log(p.label)
+                                                            }
+                                                        }
+                                                        ensureActive()
+                                                        log(result)
+                                                        if (!VersionManager.isInstalled(store.ctx, inst.version)) {
+                                                            step(1, LaunchStepState.Failed, result, 0.30f)
+                                                            status = result
+                                                            return@launch
+                                                        }
+                                                    }
+                                                    val jarMb = withContext(Dispatchers.IO) { VersionManager.clientJarMb(store.ctx, inst.version) }
+                                                    step(1, LaunchStepState.Done, "${inst.version} client jar verified ($jarMb MB)", 0.45f)
+                                                    log("Version verified: ${inst.version}.jar ($jarMb MB) + ${inst.version}.json")
+
+                                                    val (libOk, libTotal) = withContext(Dispatchers.IO) {
+                                                        VersionManager.libraryStats(store.ctx, inst.version)
+                                                    }
+                                                    ensureActive()
+                                                    if (libTotal > 0 && libOk < libTotal) {
+                                                        step(2, LaunchStepState.Warn, "$libOk/$libTotal libraries present", 0.62f)
+                                                        log("Libraries: $libOk/$libTotal present - missing ones download on next install")
+                                                    } else {
+                                                        step(2, LaunchStepState.Done, "$libOk/$libTotal libraries present", 0.62f)
+                                                        log("Libraries verified: $libOk/$libTotal")
+                                                    }
+
+                                                    val (assetId, assetOk) = withContext(Dispatchers.IO) {
+                                                        VersionManager.assetIndexStatus(store.ctx, inst.version)
+                                                    }
+                                                    if (assetOk) {
+                                                        step(3, LaunchStepState.Done, "Asset index $assetId ready", 0.75f)
+                                                        log("Assets: index $assetId present")
+                                                    } else {
+                                                        step(3, LaunchStepState.Warn, "Asset index missing - re-download version", 0.75f)
+                                                        log("Assets: index ${assetId.ifEmpty { "?" }} missing on disk")
+                                                    }
+
+                                                    // 5) Natives / renderer (honest status)
+                                                    ensureActive()
+                                                    val comps = withContext(Dispatchers.IO) { RuntimeManager.bundledComponents(store.ctx) }
+                                                    val gl = comps["gl4es"] ?: "missing"
+                                                    val lw = comps["lwjgl"] ?: "missing"
+                                                    log("Renderer: ${inst.renderer} · GL4ES: $gl · LWJGL: $lw")
+                                                    if (gl == "missing" || lw == "missing") {
+                                                        step(4, LaunchStepState.Warn,
+                                                            "${inst.renderer} selected - native renderer not bundled yet", 0.88f)
+                                                    } else {
+                                                        step(4, LaunchStepState.Done, "${inst.renderer} renderer ready", 0.88f)
+                                                    }
+
+                                                    // 6) JVM start (honest: native bridge pending)
+                                                    step(5, LaunchStepState.Running, "Building JVM command...", 0.94f)
+                                                    val javaBin = RuntimeManager.runtimeDir(store.ctx, major).absolutePath + "/bin/java"
+                                                    log("$javaBin -Xmx${inst.ramMb}M ${inst.jvmArgs} -jar versions/${inst.version}/${inst.version}.jar")
+                                                    log("Java, version, libraries and assets are ready.")
+                                                    log("JVM game start is pending: native renderer/LWJGL bridge is not linked in this build yet, so the game window cannot open. No fake launch.")
+                                                    step(5, LaunchStepState.Warn, "Ready - native game bridge pending in this build", 1f)
+                                                    status = "Launching ${inst.name} (${inst.version}) with Java $major, ${inst.renderer} renderer, ${inst.ramMb} MB RAM. Native game bridge pending - see launch log."
+                                                } catch (e: CancellationException) {
+                                                    log("Launch cancelled by user.")
+                                                    status = "Launch cancelled."
+                                                    launchSteps.indices.forEach { i ->
+                                                        if (launchSteps[i].state == LaunchStepState.Running)
+                                                            launchSteps[i] = launchSteps[i].copy(
+                                                                detail = "Cancelled", state = LaunchStepState.Failed)
+                                                    }
+                                                } catch (e: Exception) {
+                                                    log("Launch error: ${e.message}")
+                                                    status = "Launch error: ${e.message}"
+                                                } finally {
+                                                    launchRunning = false
+                                                    preparing = false; prepProgress = -1f; prepLabel = ""
+                                                    store.log = store.log + "\n" + launchLog.joinToString("\n")
+                                                }
                                             }
                                         }
                                     }
@@ -152,6 +278,21 @@ fun App(store: Store) {
                             }
                         }
                     }
+                }
+            }
+            // Full launch progress overlay (animated in/out)
+            AnimatedVisibility(visible = launchVisible,
+                enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 8 },
+                exit = fadeOut(tween(180))) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    LaunchOverlay(
+                        title = launchTitle, subtitle = launchSubtitle,
+                        steps = launchSteps.toList(), progress = launchProgress,
+                        log = launchLog.toList(), running = launchRunning,
+                        compact = maxHeight < 430.dp,
+                        onCancel = { launchJob?.cancel() },
+                        onClose = { launchVisible = false }
+                    )
                 }
             }
         }

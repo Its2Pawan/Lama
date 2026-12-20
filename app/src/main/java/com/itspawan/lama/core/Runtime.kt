@@ -105,6 +105,31 @@ object VersionManager {
         return File(d, "$version.jar").exists() && File(d, "$version.json").exists()
     }
 
+    /** Real library check for launch progress: present / total artifact jars. */
+    fun libraryStats(ctx: Context, version: String): Pair<Int, Int> = try {
+        val vjson = JSONObject(File(versionDir(ctx, version), "$version.json").readText())
+        val libs = vjson.optJSONArray("libraries") ?: return 0 to 0
+        var present = 0; var total = 0
+        val libDir = File(ctx.filesDir, "libraries")
+        for (i in 0 until libs.length()) {
+            val artifact = libs.getJSONObject(i)
+                .optJSONObject("downloads")?.optJSONObject("artifact") ?: continue
+            total++
+            if (File(libDir, artifact.getString("path")).exists()) present++
+        }
+        present to total
+    } catch (e: Exception) { 0 to 0 }
+
+    /** Asset index id from version json + whether it is on disk. */
+    fun assetIndexStatus(ctx: Context, version: String): Pair<String, Boolean> = try {
+        val vjson = JSONObject(File(versionDir(ctx, version), "$version.json").readText())
+        val id = vjson.optJSONObject("assetIndex")?.optString("id") ?: ""
+        id to (id.isNotEmpty() && File(ctx.filesDir, "assets/indexes/$id.json").exists())
+    } catch (e: Exception) { "" to false }
+
+    fun clientJarMb(ctx: Context, version: String): Long =
+        File(versionDir(ctx, version), "$version.jar").let { if (it.exists()) it.length() / 1048576 else 0 }
+
     private fun sha1(f: File): String {
         val md = MessageDigest.getInstance("SHA-1")
         f.inputStream().use { input ->

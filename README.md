@@ -98,6 +98,11 @@ like Pojav. Downloads retry (curl x5, task x2), are cached (existing zips
 are reused), and a failed download fails the build loudly instead of
 shipping a lite APK. Offline UI-only build: `-PlamaSkipPrepack=true`.
 On first launch the prepacked Java 8/17/21 unpacks automatically (progress on the Play screen) - no manual step.
+Pressing PLAY opens a full launch progress screen (Pojav-style): steps
+checklist (Java, version verify, libraries, assets, natives/renderer, JVM
+start), animated % progress bar, live log tail and a Cancel button. Real
+pipeline stages run where possible; the native game bridge status is
+reported honestly in the log instead of faking a launch.
 GL4ES/LWJGL have no verified stable prebuilt URL yet - optional
 `LAMA_GL4ES_URL` / `LAMA_LWJGL_URL` env vars pack them when set.
 Minecraft versions download in-app (Instances > Download) from Mojang
