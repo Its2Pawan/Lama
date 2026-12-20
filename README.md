@@ -107,3 +107,6 @@ GL4ES/LWJGL have no verified stable prebuilt URL yet - optional
 `LAMA_GL4ES_URL` / `LAMA_LWJGL_URL` env vars pack them when set.
 Minecraft versions download in-app (Instances > Download) from Mojang
 with progress, resume and SHA-1 verification.
+
+
+Native components (GL4ES, LWJGL natives, Mesa, OpenAL, caciocavallo) are prebuilt open-source binaries from AngelAuraMC Amethyst-Android 1.1.7 (LGPL-3.0), GL4ES (MIT), LWJGL (BSD-3-Clause). Source: github.com/AngelAuraMC/Amethyst-Android, github.com/ptitSeb/gl4es, github.com/LWJGL/lwjgl3. No Pojav/Amethyst launcher code is copied in Lama.

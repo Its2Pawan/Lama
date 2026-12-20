@@ -89,23 +89,33 @@ pack_jre 8  "${LAMA_JRE8_URL:-$DEF_JRE8}"  "${LAMA_JRE8_SHA256:-}"
 pack_jre 17 "${LAMA_JRE17_URL:-$DEF_JRE17}" "${LAMA_JRE17_SHA256:-}"
 pack_jre 21 "${LAMA_JRE21_URL:-$DEF_JRE21}" "${LAMA_JRE21_SHA256:-}"
 
-if [ -n "${LAMA_GL4ES_URL:-}" ] && fetch "gl4es" "${LAMA_GL4ES_URL}" "${LAMA_GL4ES_SHA256:-}"; then
-  case "${LAMA_GL4ES_URL}" in
-    *.so) cp "$WORK/gl4es.archive" app/src/main/jniLibs/arm64-v8a/libgl4es_114.so ;;
-    *) rm -rf "$WORK/gl4es"; mkdir -p "$WORK/gl4es"
-       unzip -q "$WORK/gl4es.archive" -d "$WORK/gl4es" 2>/dev/null || tar -xf "$WORK/gl4es.archive" -C "$WORK/gl4es"
-       find "$WORK/gl4es" -name 'libgl4es*.so' -exec cp {} app/src/main/jniLibs/arm64-v8a/ \;
-       find "$WORK/gl4es" -name 'libOSMesa*.so' -exec cp {} app/src/main/jniLibs/arm64-v8a/ \; || true ;;
-  esac
-  ls -la app/src/main/jniLibs/arm64-v8a/
+# Native renderer + LWJGL: verified public prebuilt binaries from
+# AngelAuraMC Amethyst-Android 1.1.7 release APK (LGPL-3.0 project;
+# GL4ES MIT, LWJGL BSD-3, Mesa/OpenAL LGPL - credited in LICENSES.md).
+# Only component binaries are extracted, no launcher code is copied.
+DEF_NATIVE_APK="https://github.com/AngelAuraMC/Amethyst-Android/releases/download/1.1.7/Amethyst.apk"
+if [ -s app/src/main/jniLibs/arm64-v8a/libng_gl4es.so ] && [ -s "$ASSETS/lwjgl-natives.zip" ] && [ "${FORCE_PREPACK:-0}" != "1" ]; then
+  echo "Lama prepack: GL4ES+LWJGL already packed - cache hit."
+  STATUS="$STATUS \"gl4es\": \"bundled\", \"lwjgl\": \"bundled\","
+else
+  echo "Lama prepack: downloading native components (GL4ES/LWJGL/OpenAL)..."
+  curl -fL --retry 5 --retry-all-errors --retry-delay 3 -o "$WORK/native.apk" "${LAMA_NATIVE_APK_URL:-$DEF_NATIVE_APK}"
+  mkdir -p "$WORK/native" app/src/main/jniLibs/arm64-v8a
+  (cd "$WORK/native" && unzip -q -o "$WORK/native.apk" \
+    "lib/arm64-v8a/libng_gl4es.so" "lib/arm64-v8a/libmobileglues.so" \
+    "lib/arm64-v8a/libopenal.so" "lib/arm64-v8a/libEGL_mesa.so" \
+    "lib/arm64-v8a/libglapi.so" "lib/arm64-v8a/libglxshim.so" \
+    "lib/arm64-v8a/libzink_dri.so" "lib/arm64-v8a/libspirv-cross-c-shared.so" \
+    "lib/arm64-v8a/libc++_shared.so" "lib/arm64-v8a/libSDL2.so" \
+    "assets/components/lwjgl-3.3.3-natives/arm64-v8a/*" \
+    "assets/components/caciocavallo/*" "assets/components/caciocavallo17/*" || true)
+  cp "$WORK"/native/lib/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/
+  # LWJGL natives + caciocavallo jars -> one zip the app extracts on launch
+  (cd "$WORK/native/assets/components" && zip -qr "$OLDPWD/$ASSETS/lwjgl-natives.zip" .)
+  ls -la app/src/main/jniLibs/arm64-v8a/ "$ASSETS/lwjgl-natives.zip"
+  STATUS="$STATUS \"gl4es\": \"bundled\", \"lwjgl\": \"bundled\","
 fi
 
-if [ -n "${LAMA_LWJGL_URL:-}" ] && fetch "lwjgl" "${LAMA_LWJGL_URL}" "${LAMA_LWJGL_SHA256:-}"; then
-  cp "$WORK/lwjgl.archive" "$ASSETS/lwjgl.zip"
-fi
-
-[ -n "${LAMA_GL4ES_URL:-}" ] || STATUS="$STATUS \"gl4es\": \"missing\","
-[ -n "${LAMA_LWJGL_URL:-}" ] || STATUS="$STATUS \"lwjgl\": \"missing\","
 printf '{ "launcher": "Lama by Its2Pawan", %s, "note": "bundled = prepacked in APK at build time" }\n' \
   "${STATUS%,}" > "$ASSETS/components.json"
 cat "$ASSETS/components.json"

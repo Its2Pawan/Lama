@@ -14,7 +14,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.Lama"
         android:allowBackup="true"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:extractNativeLibs="true">
         <meta-data android:name="author" android:value="Its2Pawan" />
         <activity android:name=".MainActivity" android:exported="true"
             android:screenOrientation="sensorLandscape"
@@ -24,6 +25,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".GameActivity" android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".replay.ReplayService" android:exported="false"
             android:foregroundServiceType="mediaProjection" />
     <provider android:name="androidx.core.content.FileProvider"

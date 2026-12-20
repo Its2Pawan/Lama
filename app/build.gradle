@@ -11,8 +11,8 @@ android {
         applicationId "com.itspawan.lama"
         minSdk 26
         targetSdk 34
-        versionCode 4
-        versionName "1.1.2"
+        versionCode 5
+        versionName "1.2.0"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a", "x86_64" }
     }
     buildTypes {
@@ -65,7 +65,8 @@ tasks.register("fetchRuntime") {
             logger.lifecycle("Lama prepack skipped for non-packaging tasks (tests/lint).")
             return
         }
-        if (lamaJreZips.every { it.exists() && it.length() > 1024 * 1024 }) {
+        def lamaNative = layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libng_gl4es.so").asFile
+        if (lamaJreZips.every { it.exists() && it.length() > 1024 * 1024 } && lamaNative.exists()) {
             logger.lifecycle("Lama prepack: Java 8/17/21 already packed " +
                 "(${lamaJreZips.sum { it.length() } / 1048576} MB) - download skipped (cache).")
             return

@@ -223,27 +223,39 @@ fun App(store: Store) {
                                                         log("Assets: index ${assetId.ifEmpty { "?" }} missing on disk")
                                                     }
 
-                                                    // 5) Natives / renderer (honest status)
+                                                    // 5) Natives / renderer - real bundled components
                                                     ensureActive()
-                                                    val comps = withContext(Dispatchers.IO) { RuntimeManager.bundledComponents(store.ctx) }
-                                                    val gl = comps["gl4es"] ?: "missing"
-                                                    val lw = comps["lwjgl"] ?: "missing"
-                                                    log("Renderer: ${inst.renderer} · GL4ES: $gl · LWJGL: $lw")
-                                                    if (gl == "missing" || lw == "missing") {
-                                                        step(4, LaunchStepState.Warn,
-                                                            "${inst.renderer} selected - native renderer not bundled yet", 0.88f)
-                                                    } else {
-                                                        step(4, LaunchStepState.Done, "${inst.renderer} renderer ready", 0.88f)
+                                                    step(4, LaunchStepState.Running, "Extracting LWJGL natives...", 0.80f)
+                                                    val nativesOk = withContext(Dispatchers.IO) {
+                                                        com.itspawan.lama.core.GameLauncher.ensureNatives(store.ctx) { log(it) }
                                                     }
+                                                    val rendererOk = com.itspawan.lama.core.GameLauncher.rendererReady(store.ctx)
+                                                    log("Renderer: ${inst.renderer} \u00b7 GL4ES: ${if (rendererOk) "bundled" else "missing"} \u00b7 LWJGL: ${if (nativesOk) "bundled" else "missing"}")
+                                                    if (!rendererOk || !nativesOk) {
+                                                        step(4, LaunchStepState.Failed,
+                                                            "Native components missing in this APK - install latest Lama build", 0.88f)
+                                                        status = "Renderer/LWJGL missing - install the latest Lama APK."
+                                                        return@launch
+                                                    }
+                                                    step(4, LaunchStepState.Done, "GL4ES renderer + LWJGL natives ready", 0.88f)
 
-                                                    // 6) JVM start (honest: native bridge pending)
-                                                    step(5, LaunchStepState.Running, "Building JVM command...", 0.94f)
-                                                    val javaBin = RuntimeManager.runtimeDir(store.ctx, major).absolutePath + "/bin/java"
-                                                    log("$javaBin -Xmx${inst.ramMb}M ${inst.jvmArgs} -jar versions/${inst.version}/${inst.version}.jar")
-                                                    log("Java, version, libraries and assets are ready.")
-                                                    log("JVM game start is pending: native renderer/LWJGL bridge is not linked in this build yet, so the game window cannot open. No fake launch.")
-                                                    step(5, LaunchStepState.Warn, "Ready - native game bridge pending in this build", 1f)
-                                                    status = "Launching ${inst.name} (${inst.version}) with Java $major, ${inst.renderer} renderer, ${inst.ramMb} MB RAM. Native game bridge pending - see launch log."
+                                                    // 6) JVM start - real process
+                                                    step(5, LaunchStepState.Running, "Starting JVM...", 0.94f)
+                                                    val username = accounts.getOrNull(account)?.username ?: "Its2Pawan"
+                                                    val proc = withContext(Dispatchers.IO) {
+                                                        com.itspawan.lama.core.GameLauncher.launch(
+                                                            store.ctx, inst, major, username) { log(it) }
+                                                    }
+                                                    if (proc == null) {
+                                                        step(5, LaunchStepState.Failed, "JVM failed to start - see log", 1f)
+                                                        status = "JVM failed to start - see launch log."
+                                                    } else {
+                                                        step(5, LaunchStepState.Done, "JVM started - game opening", 1f)
+                                                        status = "Minecraft ${inst.version} starting with Java $major (Lama by Its2Pawan)."
+                                                        store.ctx.startActivity(android.content.Intent(
+                                                            store.ctx, GameActivity::class.java)
+                                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                                                    }
                                                 } catch (e: CancellationException) {
                                                     log("Launch cancelled by user.")
                                                     status = "Launch cancelled."
