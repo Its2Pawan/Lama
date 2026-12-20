@@ -41,10 +41,38 @@ object RuntimeManager {
             File(dir,"bin").absolutePath)).waitFor() } catch (e: Exception) {}
     }
     // .extracting marker: an interrupted unpack is never mistaken for ready.
-    fun isExtracted(ctx: Context, major: Int): Boolean {
-        val d = runtimeDir(ctx, major)
-        return File(d, "bin/java").exists() && !File(d, ".extracting").exists()
+    // JRE native-lib dirs differ by major: Java 8 keeps libjli/libjvm under
+    // lib/aarch64/jli and lib/aarch64/server, Java 17/21 use lib/jli and
+    // lib/server. bin/java links libjli.so at exec time, so every one of
+    // these must be on LD_LIBRARY_PATH or the JVM dies instantly with
+    // library "libjli.so" not found (Boss screenshot, 1.12.1/Java 8).
+    fun libraryDirs(ctx: Context, major: Int): List<File> {
+        val root = runtimeDir(ctx, major)
+        val known = listOf("lib", "lib/server", "lib/jli",
+            "lib/aarch64", "lib/aarch64/server", "lib/aarch64/jli",
+            "lib/arm", "lib/arm/server", "lib/arm/jli")
+            .map { File(root, it) }
+        // Plus wherever libjli/libjvm actually landed, layout-proof.
+        val found = listOf("libjli.so", "libjvm.so").mapNotNull { findLib(root, it)?.parentFile }
+        return (known + found).filter { it.isDirectory }
+            .distinctBy { it.absolutePath }
     }
+    fun findLib(root: File, name: String): File? =
+        if (!root.isDirectory) null
+        else root.walkTopDown().maxDepth(5).firstOrNull { it.isFile && it.name == name }
+    // Extract completeness: bin/java alone is NOT ready - a partial unpack
+    // without libjli/libjvm only fails later at exec with a cryptic error.
+    fun missingParts(ctx: Context, major: Int): List<String> {
+        val d = runtimeDir(ctx, major)
+        val missing = mutableListOf<String>()
+        if (!File(d, "bin/java").exists()) missing.add("bin/java")
+        if (findLib(d, "libjli.so") == null) missing.add("libjli.so")
+        if (findLib(d, "libjvm.so") == null) missing.add("libjvm.so")
+        return missing
+    }
+    fun isExtracted(ctx: Context, major: Int): Boolean =
+        !File(runtimeDir(ctx, major), ".extracting").exists() &&
+            missingParts(ctx, major).isEmpty()
     /** Bundled Java majors still needing their one-time automatic unpack. */
     fun pendingMajors(ctx: Context): List<Int> =
         listOf(8, 17, 21).filter { isBundled(ctx, it) && !isExtracted(ctx, it) }
@@ -69,6 +97,9 @@ object RuntimeManager {
     fun ensureReady(ctx: Context, major: Int, onProgress: (Float, String) -> Unit): Boolean {
         if (isExtracted(ctx, major)) { fixPermissions(runtimeDir(ctx, major)); return true }
         if (!isBundled(ctx, major)) return false
+        val missing = missingParts(ctx, major)
+        if (missing.isNotEmpty() && File(runtimeDir(ctx, major), "bin/java").exists())
+            onProgress(0f, "Java $major unpack incomplete (missing ${missing.joinToString(", ")}) - re-extracting")
         onProgress(0f, "Preparing Java $major automatically (one time)...")
         extract(ctx, major, onProgress)
         return isExtracted(ctx, major)
@@ -102,10 +133,11 @@ object RuntimeManager {
             }
         }
         fixPermissions(dest)
-        if (File(dest, "bin/java").exists()) File(dest, ".extracting").delete()
+        val missing = missingParts(ctx, major)
+        if (missing.isEmpty()) File(dest, ".extracting").delete()
         onProgress(1f, "Java $major ready ($files files)")
-        return if (isExtracted(ctx, major)) "Java $major ready: ${dest.absolutePath}"
-               else "Unpack finished but bin/java missing - archive layout unexpected."
+        return if (missing.isEmpty()) "Java $major ready: ${dest.absolutePath}"
+               else "Unpack finished but missing ${missing.joinToString(", ")} - archive layout unexpected."
     }
 }
 

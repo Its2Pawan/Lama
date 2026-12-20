@@ -269,17 +269,30 @@ private fun ControlsOverlay(profile: ControlProfile, onKey: (String) -> Unit) {
                         .size((34f * scaleH).dp).clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.5f)),
                         contentAlignment = Alignment.Center) {
-                        Text(b.label.take(4), color = Color.White, fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(b.label, color = Color.White,
+                            fontSize = fitLabelSp(b.label, 34f * scaleH).sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                     "mousepad" -> Text(b.label, color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 11.sp, maxLines = 1)
-                    else -> Text(b.label, color = Color.Black, fontSize = 11.sp,
+                        fontSize = fitLabelSp(b.label, wDp.value).sp, maxLines = 1,
+                        softWrap = false)
+                    // Auto-shrink instead of truncating: Swap/Screenshot/Sneak
+                    // were showing as Sw../Sc../Sne.. at a fixed 11sp.
+                    else -> Text(b.label, color = Color.Black,
+                        fontSize = fitLabelSp(b.label, wDp.value).sp,
                         fontWeight = FontWeight.Bold, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 4.dp))
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 2.dp))
                 }
             }
         }
     }
+}
+
+// Largest font (7..11sp) at which the whole label fits the button width,
+// so long labels shrink instead of ellipsising. 0.60em average glyph
+// width for bold caps/mixed labels, plus 4dp padding.
+private fun fitLabelSp(label: String, widthDp: Float): Float {
+    if (label.isEmpty() || widthDp <= 0f) return 11f
+    return ((widthDp - 4f) / (label.length * 0.60f)).coerceIn(7f, 11f)
 }

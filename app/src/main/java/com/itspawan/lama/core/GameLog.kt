@@ -66,15 +66,26 @@ object GameLog {
     // names the failing layer, it does not pretend the game rendered.
     @Synchronized
     fun diagnose(): List<String> {
-        val text = lines.joinToString("\n")
+        // Diagnose only real JVM output, not our own diagnostics header
+        // (the header mentions GLFW, which used to false-trigger the GLFW
+        // diagnosis for a plain libjli.so loader failure).
+        val start = lines.indexOfLast { it.startsWith("Starting JVM") }
+        val text = (if (start >= 0) lines.drop(start) else lines).joinToString("\n")
         val out = mutableListOf<String>()
         when {
+            text.contains("libjli.so") || text.contains("CANNOT LINK EXECUTABLE") ||
+                Regex("""library "[^"]+[.]so" not found""").containsMatchIn(text) ->
+                out.add("DIAGNOSIS: the Java binary could not load its own native library " +
+                    "(libjli.so). Java 8 keeps it in lib/aarch64/jli, so LD_LIBRARY_PATH " +
+                    "must include the JRE lib, lib/server, lib/jli and lib/aarch64 dirs. " +
+                    "This build sets all of them and re-extracts an incomplete Java unpack; " +
+                    "if it still fails, share this log.")
             text.contains("UnsatisfiedLinkError") || text.contains("no lwjgl") ||
                 text.contains("Failed to load library") ->
                 out.add("DIAGNOSIS: a native library failed to load (LWJGL/GLFW/GL4ES). " +
                     "Check the UnsatisfiedLinkError line above for the exact .so name.")
-            text.contains("GLFW") && (text.contains("Failed") || text.contains("failed") ||
-                text.contains("error", ignoreCase = true)) ->
+            text.contains("GLFW error") || text.contains("Failed to create window") ||
+                text.contains("glfwCreateWindow") || text.contains("No context is current") ->
                 out.add("DIAGNOSIS: GLFW could not create a window. The Android GLFW port " +
                     "needs a native window surface from the launcher process; Lama does " +
                     "not have that in-process surface bridge yet, so the game window " +

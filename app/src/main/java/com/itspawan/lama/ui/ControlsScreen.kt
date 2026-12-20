@@ -414,12 +414,23 @@ private fun ControlCanvas(profile: ControlProfile, testMode: Boolean, snap: Bool
                     "joystick", "dpad" -> Box(Modifier.offset(knobX.dp / 2, knobY.dp / 2).size(34.dp)
                         .clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
                         contentAlignment = Alignment.Center) {
-                        Text(b.label.take(4), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(b.label, color = Color.White, fontSize = fitLabelSp(b.label, 34f).sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
-                    else -> Text(b.label, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Auto-shrink long labels (Swap/Screenshot/Sneak) to fit
+                    // the button instead of truncating to Sw../Sc../Sne..
+                    else -> Text(b.label, color = Color.Black,
+                        fontSize = fitLabelSp(b.label, bw).sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, softWrap = false,
+                        modifier = Modifier.padding(horizontal = 2.dp))
                 }
             }
         }
     }
+}
+
+// Largest font (7..11sp) at which the whole label fits the button width.
+private fun fitLabelSp(label: String, widthDp: Float): Float {
+    if (label.isEmpty() || widthDp <= 0f) return 11f
+    return ((widthDp - 4f) / (label.length * 0.60f)).coerceIn(7f, 11f)
 }

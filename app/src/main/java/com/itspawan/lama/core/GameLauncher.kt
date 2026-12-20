@@ -47,6 +47,12 @@ object GameLauncher {
         // Every line goes to the shared GameLog (visible on the game
         // screen + saved to logs/latest.log) and to the launch overlay.
         fun emit(line: String) { GameLog.add(line); log(line) }
+        // Incomplete Java unpack (bin/java but no libjli/libjvm) re-extracts
+        // here instead of dying at exec with library "libjli.so" not found.
+        if (!RuntimeManager.isExtracted(ctx, major))
+            RuntimeManager.ensureReady(ctx, major) { _, label -> emit(label) }
+        val jreRoot = RuntimeManager.runtimeDir(ctx, major)
+        val jreLibDirs = RuntimeManager.libraryDirs(ctx, major)
         val nativesPath = File(nativesDir(ctx), "lwjgl-3.3.3-natives/arm64-v8a")
         val cacioJars = nativesDir(ctx).walkTopDown()
             .filter { it.name.endsWith(".jar") }.toList()
@@ -58,6 +64,10 @@ object GameLauncher {
                 "libs=${nativesPath.list()?.sorted()?.joinToString(",") ?: "none"}",
             "Renderer lib: libng_gl4es.so exists=${rendererReady(ctx)} in ${ctx.applicationInfo.nativeLibraryDir}",
             "Caciocavallo jars: ${cacioJars.size} ${cacioJars.map { it.name }}",
+            "JRE libs: libjli=${RuntimeManager.findLib(jreRoot, "libjli.so")?.absolutePath} " +
+                "libjvm=${RuntimeManager.findLib(jreRoot, "libjvm.so")?.absolutePath} " +
+                "missing=${RuntimeManager.missingParts(ctx, major)}",
+            "LD_LIBRARY_PATH dirs: ${jreLibDirs.joinToString(":") { it.absolutePath }}",
             "Surface bridge: NOT linked yet - JVM runs as a separate process, " +
                 "so GLFW has no Android window surface. If the game window does " +
                 "not appear, that bridge is the missing piece (see DIAGNOSIS on exit)."
@@ -101,7 +111,8 @@ object GameLauncher {
         val natives = File(nativesDir(ctx), "lwjgl-3.3.3-natives/arm64-v8a").absolutePath
         val cmd = mutableListOf(javaBin,
             "-Xmx${inst.ramMb}M", "-Xms512M",
-            "-Djava.library.path=$natives:${ctx.applicationInfo.nativeLibraryDir}",
+            "-Djava.library.path=$natives:${ctx.applicationInfo.nativeLibraryDir}:" +
+                jreLibDirs.joinToString(":") { it.absolutePath },
             "-Dorg.lwjgl.librarypath=$natives",
             "-Dorg.lwjgl.system.allocator=system",
             "-Djava.awt.headless=false",
@@ -126,12 +137,19 @@ object GameLauncher {
             "--width", "1280", "--height", "720"))
         emit("Starting JVM: $javaBin -Xmx${inst.ramMb}M $mainClass (${cp.size} classpath entries)")
         val pb = ProcessBuilder(cmd).directory(gameDir).redirectErrorStream(true)
+        // One env map for BOTH the direct exec and the linker64 fallback:
+        // bin/java needs libjli.so (lib/aarch64/jli on Java 8, lib/jli on
+        // 17/21) plus libjvm (server dir) on LD_LIBRARY_PATH at exec time.
+        val inheritedLd = pb.environment()["LD_LIBRARY_PATH"]?.takeIf { it.isNotBlank() }
+        val ldPath = (jreLibDirs.map { it.absolutePath } +
+            listOf(ctx.applicationInfo.nativeLibraryDir, natives) +
+            listOfNotNull(inheritedLd)).distinct().joinToString(":")
+        emit("LD_LIBRARY_PATH=$ldPath")
         pb.environment().apply {
             put("HOME", gameDir.absolutePath)
-            put("JAVA_HOME", RuntimeManager.runtimeDir(ctx, major).absolutePath)
-            put("LD_LIBRARY_PATH",
-                "${ctx.applicationInfo.nativeLibraryDir}:$natives:" +
-                File(RuntimeManager.runtimeDir(ctx, major), "lib").absolutePath)
+            put("JAVA_HOME", jreRoot.absolutePath)
+            put("LD_LIBRARY_PATH", ldPath)
+            put("PATH", File(jreRoot, "bin").absolutePath + ":" + (get("PATH") ?: "/system/bin"))
             // GL4ES renderer (desktop OpenGL -> OpenGL ES translation)
             put("LIBGL_ES", "3"); put("LIBGL_GL", "21")
             put("LIBGL_NOERROR", "1"); put("LIBGL_MIPMAP", "3")
@@ -147,7 +165,12 @@ object GameLauncher {
             val linker = if (File("/system/bin/linker64").exists()) "/system/bin/linker64" else "/system/bin/linker"
             val cmd2 = mutableListOf(linker) + cmd
             ProcessBuilder(cmd2).directory(gameDir).redirectErrorStream(true)
-                .apply { environment().putAll(pb.environment()) }.start()
+                .apply {
+                    // linker64 resolves DT_NEEDED from LD_LIBRARY_PATH too -
+                    // same full env, never a bare linker invocation.
+                    environment().clear(); environment().putAll(pb.environment())
+                    environment()["LD_LIBRARY_PATH"] = ldPath
+                }.start()
         }
         process = p
         Thread {
