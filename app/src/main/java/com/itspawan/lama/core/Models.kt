@@ -4,13 +4,13 @@ package com.itspawan.lama.core
 object Brand {
     const val LAUNCHER_NAME = "Lama"
     const val AUTHOR = "Its2Pawan"
-    const val VERSION = "1.3.1"
+    const val VERSION = "1.3.2"
 }
 
 data class Instance(
     val id: String = System.currentTimeMillis().toString(),
     var name: String = "Survival",
-    var version: String = "1.21.4",
+    var version: String = "1.12.1",
     var java: String = "Auto",
     var renderer: String = "Auto",
     var ramMb: Int = 2048,
@@ -105,6 +105,7 @@ object ControlsJson {
         return """{"name":"${esc(p.name)}","sensitivity":${p.sensitivity},"deadzone":${p.deadzone},"cameraSmoothing":${p.cameraSmoothing},"invertY":${p.invertY},"haptics":${p.haptics},"gamepad":{$gp},"buttons":${export(p.buttons)}}"""
     }
     fun importProfile(json: String): ControlProfile? {
+        importPojav(json)?.let { return it }
         val btnStart = json.indexOf("\"buttons\"")
         val buttons = if (btnStart >= 0) import(json.substring(btnStart)) else import(json)
         if (buttons.isEmpty()) return null
@@ -123,12 +124,92 @@ object ControlsJson {
         }
         return p
     }
+
+    // Pojav/Amethyst control JSON compatibility (own parser, format reference only):
+    // {"version":8,"mControlDataList":[{name,keycodes:[GLFW ints],dynamicX,dynamicY,width,height,isToggle}],"mJoystickDataList":[...]}
+    private val GLFW_KEYS = mapOf(32 to "SPACE",39 to "'",44 to ",",45 to "-",46 to ".",47 to "/",
+        48 to "0",49 to "1",50 to "2",51 to "3",52 to "4",53 to "5",54 to "6",55 to "7",56 to "8",57 to "9",
+        59 to ";",61 to "=",65 to "A",66 to "B",67 to "C",68 to "D",69 to "E",70 to "F",71 to "G",72 to "H",
+        73 to "I",74 to "J",75 to "K",76 to "L",77 to "M",78 to "N",79 to "O",80 to "P",81 to "Q",82 to "R",
+        83 to "S",84 to "T",85 to "U",86 to "V",87 to "W",88 to "X",89 to "Y",90 to "Z",256 to "ESC",
+        257 to "ENTER",258 to "TAB",259 to "BACKSPACE",262 to "RIGHT",263 to "LEFT",264 to "DOWN",265 to "UP",
+        290 to "F1",291 to "F2",292 to "F3",293 to "F4",294 to "F5",295 to "F6",296 to "F7",297 to "F8",
+        340 to "SHIFT",341 to "CTRL",342 to "ALT",344 to "SHIFT",345 to "CTRL",346 to "ALT",
+        -1 to "MOUSE_LEFT", -2 to "MOUSE_RIGHT")
+    private fun evalPos(expr: String, fallback: Float): Float {
+        if (expr.isBlank()) return fallback
+        var e = expr.replace("\${screen_width}", "1000").replace("\${screen_height}", "500")
+            .replace("\${width}", "64").replace("\${height}", "64").replace("\${margin}", "8")
+            .replace("\${left}", "0").replace("\${top}", "0").replace("\${right}", "1000").replace("\${bottom}", "500")
+            .replace("%", "/100*1000")
+        e = e.replace(Regex("[^0-9+\\-*/.() ]"), "")
+        if (e.isBlank()) return fallback
+        // tiny safe evaluator: split top-level + and - (no nested parens support beyond stripping)
+        e = e.replace("(", "").replace(")", "")
+        var total = 0f; var sign = 1f
+        for (part in e.split(Regex("(?=[+-])"))) {
+            val t = part.trim(); if (t.isEmpty()) continue
+            val sgn = if (t.startsWith("-")) -1f else 1f
+            val body = t.trimStart('+', '-')
+            var v = 1f; var first = true
+            for (f in body.split("*")) {
+                val bits = f.split("/")
+                var fv = bits[0].trim().toFloatOrNull() ?: 0f
+                for (d in bits.drop(1)) { val dv = d.trim().toFloatOrNull() ?: 1f; if (dv != 0f) fv /= dv }
+                v = if (first) fv else v * fv; first = false
+            }
+            total += sgn * v
+        }
+        return total.coerceIn(0f, 960f)
+    }
+    fun importPojav(json: String): ControlProfile? {
+        if (!json.contains("mControlDataList") && !json.contains("mJoystickDataList")) return null
+        val out = mutableListOf<ControlButton>()
+        fun objectsAfter(key: String): List<String> {
+            val start = json.indexOf(key); if (start < 0) return emptyList()
+            val arr = json.indexOf("[", start); if (arr < 0) return emptyList()
+            var depth = 0; var objStart = -1; val res = mutableListOf<String>()
+            for (i in arr until json.length) {
+                when (json[i]) {
+                    '{' -> { if (depth == 0) objStart = i; depth++ }
+                    '}' -> { depth--; if (depth == 0 && objStart >= 0) { res += json.substring(objStart, i + 1); objStart = -1 } }
+                    ']' -> if (depth == 0) return res
+                }
+            }
+            return res
+        }
+        fun str(o: String, k: String) = Regex("\"" + k + "\"\\s*:\\s*\"([^\"]*)\"").find(o)?.groupValues?.get(1) ?: ""
+        fun num(o: String, k: String, d: Float) = Regex("\"" + k + "\"\\s*:\\s*(-?[0-9.]+)").find(o)?.groupValues?.get(1)?.toFloatOrNull() ?: d
+        for (o in objectsAfter("mControlDataList")) {
+            val name = str(o, "name").ifEmpty { "Btn" }
+            val codes = Regex("\"keycodes\"\\s*:\\s*\\[([^\\]]*)\\]").find(o)?.groupValues?.get(1)
+                ?.split(",")?.mapNotNull { it.trim().toIntOrNull() } ?: emptyList()
+            val keys = codes.mapNotNull { GLFW_KEYS[it] }
+            val w = num(o, "width", 64f); val h = num(o, "height", w)
+            val x = if (o.contains("dynamicX")) evalPos(str(o, "dynamicX"), num(o, "x", 40f)) else num(o, "x", 40f)
+            val y = if (o.contains("dynamicY")) evalPos(str(o, "dynamicY"), num(o, "y", 40f)) else num(o, "y", 40f)
+            val toggle = o.contains("\"isToggle\":true") || o.contains("\"isToggle\": true")
+            out += ControlButton("pojav" + out.size, name, keys.firstOrNull() ?: name.uppercase(),
+                x, y.coerceIn(0f, 460f), maxOf(w, h).coerceIn(36f, 180f), 0.85f,
+                if (w == h) "round" else "square", if (toggle) "toggle" else "button",
+                toggle, if (keys.size > 1) keys.joinToString(",") else "")
+        }
+        for (o in objectsAfter("mJoystickDataList")) {
+            val w = num(o, "width", 140f)
+            val x = if (o.contains("dynamicX")) evalPos(str(o, "dynamicX"), 40f) else num(o, "x", 40f)
+            val y = if (o.contains("dynamicY")) evalPos(str(o, "dynamicY"), 250f) else num(o, "y", 250f)
+            out += ControlButton("pojavjoy" + out.size, str(o, "name").ifEmpty { "Move" }, "WASD",
+                x, y.coerceIn(0f, 400f), w.coerceIn(80f, 200f), 0.65f, "joystick", "joystick")
+        }
+        if (out.isEmpty()) return null
+        return ControlProfile(name = "Imported (Pojav)", buttons = out)
+    }
     fun import(json: String): List<ControlButton> {
         val out = mutableListOf<ControlButton>()
         Regex("""\{[^}]+\}""").findAll(json).forEach { m ->
             val s = m.value
-            fun str(k: String) = Regex(""""$k"\s*:\s*"([^"]*)"""").find(s)?.groupValues?.get(1) ?: ""
-            fun num(k: String, d: Float) = Regex(""""$k"\s*:\s*([0-9.]+)""").find(s)?.groupValues?.get(1)?.toFloatOrNull() ?: d
+            fun str(k: String) = Regex(""""$k"\\s*:\\s*"([^"]*)"""").find(s)?.groupValues?.get(1) ?: ""
+            fun num(k: String, d: Float) = Regex(""""$k"\\s*:\\s*([0-9.]+)""").find(s)?.groupValues?.get(1)?.toFloatOrNull() ?: d
             if (str("label").isNotEmpty()) {
                 val shape = str("shape").ifEmpty { "round" }
                 val type = str("type").ifEmpty { when (shape) {

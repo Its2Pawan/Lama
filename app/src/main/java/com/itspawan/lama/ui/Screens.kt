@@ -76,10 +76,12 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                      else "${versions.size} versions loaded"
     }
     Column(Modifier.fillMaxSize()) {
-        Title("Instances", "Each instance has its own game directory, mods and settings.")
+        Text("Instances", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        Text("Each instance has its own game directory, mods and settings.", color = Color(0xFFC2CED8), fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(onClick = { instances.add(Instance(name = "Instance ${instances.size + 1}")); persist() },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
                 Icon(Icons.Default.Add, null); Text("New instance") }
             val selInst = instances.getOrNull(selected)
             Button(onClick = {
@@ -90,7 +92,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                     }
                     withContext(Dispatchers.Main) { dlLabel = result; dlProgress = -1f }
                 }
-            }, enabled = selInst != null && dlProgress < 0, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+            }, enabled = selInst != null && dlProgress < 0, modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
                 Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp))
                 Text(if (selInst != null && VersionManager.isInstalled(ctx, selInst.version))
                     "Re-download ${selInst.version}" else "Download ${selInst?.version ?: ""}")
@@ -99,15 +101,15 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                 if (VersionManager.isInstalled(ctx, selInst.version)) "${selInst.version} installed (SHA-1 verified)"
                 else "${selInst.version} not downloaded yet - pick a version in the side bar",
                 color = Color(0xFFC2CED8), fontSize = 14.sp,
-                modifier = Modifier.padding(top = 14.dp))
+                modifier = Modifier.padding(top = 10.dp))
         }
         if (dlProgress >= 0f) {
             Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(progress = { dlProgress }, Modifier.fillMaxWidth())
         }
         if (dlLabel.isNotEmpty()) Text(dlLabel, color = Color(0xFFCFE8FA), fontSize = 14.sp)
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.weight(1f).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 28.dp)) {
                 itemsIndexed(instances, key = { _, inst -> inst.id }) { i, inst ->
@@ -120,18 +122,18 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier.padding(vertical = 6.dp)) {
                             Button(onClick = { onSelect(i) }, enabled = i != selected,
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
                                 Text(if (i == selected) "Selected" else "Select") }
                             OutlinedButton(onClick = { inst.pinned = !inst.pinned; persist() },
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
                                 Icon(Icons.Default.PushPin, null,
                                     tint = if (inst.pinned) MaterialTheme.colorScheme.primary else Color.Gray)
                                 Text(" Pin") }
                             OutlinedButton(onClick = { instances.add(inst.copy(id = System.currentTimeMillis().toString(), name = inst.name + " copy")); persist() },
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
                                 Icon(Icons.Default.ContentCopy, null); Text(" Clone") }
                             OutlinedButton(onClick = { if (instances.size > 1) { instances.removeAt(i); persist() } },
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
                                 Icon(Icons.Default.Delete, null, tint = Color(0xFFFF5C7A)); Text(" Delete") }
                         }
                         var ram by remember(inst.id) { mutableFloatStateOf(inst.ramMb.toFloat()) }
@@ -145,7 +147,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                 }
             }
             // ---- Side version bar: search + filters + scrollable list ----
-            Panel2(Modifier.width(250.dp).fillMaxHeight()) {
+            Panel2(Modifier.width(270.dp).fillMaxHeight()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Versions", fontWeight = FontWeight.Bold, fontSize = 17.sp,
                         modifier = Modifier.weight(1f))
@@ -154,16 +156,16 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                 }
                 // Mod loader selector for the selected instance (persisted).
                 Text("Mod loader", color = Color(0xFFC2CED8), fontSize = 13.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LOADERS.forEach { l ->
                         FilterChip(instances.getOrNull(selected)?.loader == l, {
                             instances.getOrNull(selected)?.let { it.loader = l; persist() }
-                        }, label = { Text(l, fontSize = 13.sp) }) }
+                        }, label = { Text(l, fontSize = 12.sp, maxLines = 1) },
+                            modifier = Modifier.height(32.dp)) }
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Search versions", Modifier.weight(1f), fontSize = 14.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp)) {
+                    Text("Search versions", Modifier.weight(1f), fontSize = 13.sp, maxLines = 1)
                     Switch(checked = searchEnabled, onCheckedChange = {
                         searchEnabled = it; store.versionSearchEnabled = it
                         if (!it) query = ""
@@ -174,11 +176,12 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                         modifier = Modifier.fillMaxWidth(), singleLine = true)
                 }
                 Spacer(Modifier.height(6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("release", "snapshot", "old_beta", "old_alpha").forEach { f ->
                         FilterChip(filter == f, { filter = f },
-                            label = { Text(f.replace("_", " "), fontSize = 13.sp) }) }
+                            label = { Text(f.replace("_", " "), fontSize = 12.sp, maxLines = 1) },
+                            modifier = Modifier.height(32.dp)) }
                 }
                 Spacer(Modifier.height(6.dp))
                 val shown = remember(versions, filter, query, searchEnabled) {
@@ -199,13 +202,6 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                 if (loadingVersions) {
                     Spacer(Modifier.height(10.dp)); CircularProgressIndicator()
                 }
-                OutlinedButton(onClick = {
-                    val idx = shown.indexOfFirst { it.first == selVersion }
-                    if (idx >= 0) scope.launch { versionListState.animateScrollToItem(idx) }
-                }, enabled = shown.any { it.first == selVersion },
-                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
-                    Icon(Icons.Default.MyLocation, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Scroll to selected", fontSize = 13.sp) }
                 Spacer(Modifier.height(4.dp))
                 LazyColumn(state = versionListState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -247,7 +243,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
 }
 @Composable fun Panel2(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) { Column(Modifier.fillMaxSize().padding(14.dp), content = content) }
+        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) { Column(Modifier.fillMaxSize().padding(10.dp), content = content) }
 }
 
 @Composable
@@ -379,7 +375,7 @@ fun ModsScreen(inst: Instance?, persist: () -> Unit) {
                                     busySlug = null; progress = -1f; msg = result; persist() }
                             }
                         }, enabled = busySlug == null,
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
                             Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp))
                             Text(if (busySlug == hit.slug) "Working..."
                                  else if (hit.projectType == "modpack") "Install pack" else "Download") }
@@ -546,17 +542,17 @@ fun AccountsScreen(store: Store, accounts: MutableList<Account>, selected: Int,
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { iconPicker.launch(arrayOf("image/*")) },
-                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                            modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
                             Icon(Icons.Default.Image, null); Spacer(Modifier.width(6.dp))
                             Text("Change icon") }
                         OutlinedButton(onClick = { bannerPicker.launch(arrayOf("image/*")) },
-                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                            modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
                             Icon(Icons.Default.Panorama, null); Spacer(Modifier.width(6.dp))
                             Text("Change banner") }
                         if (current.iconUri.isNotEmpty() || current.bannerUri.isNotEmpty())
                             OutlinedButton(onClick = {
                                 current.iconUri = ""; current.bannerUri = ""; persist()
-                            }, modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
+                            }, modifier = Modifier.defaultMinSize(minHeight = 38.dp)) {
                                 Text("Reset images") }
                     }
                 }
@@ -617,7 +613,7 @@ fun AccountsScreen(store: Store, accounts: MutableList<Account>, selected: Int,
                             }
                         }
                     }, enabled = !signingIn,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                        modifier = Modifier.defaultMinSize(minHeight = 40.dp)) {
                         Icon(Icons.Default.Login, null); Spacer(Modifier.width(6.dp))
                         Text(if (signingIn) "Waiting for sign-in..." else "Microsoft sign-in") }
                     if (deviceCodeText.isNotEmpty())
@@ -868,11 +864,11 @@ fun ManageScreen(store: Store, instances: MutableList<Instance>, selected: Int, 
                         ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
                         withContext(Dispatchers.Main) { msg = "Cache cleared."; refresh++ }
                     }
-                }, Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Clear cache") }
+                }, Modifier.defaultMinSize(minHeight = 40.dp)) { Text("Clear cache") }
                 OutlinedButton(onClick = { store.log = ""; msg = "Logs cleared." },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Clear logs") }
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)) { Text("Clear logs") }
                 OutlinedButton(onClick = { refresh++ },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Refresh sizes") }
+                    modifier = Modifier.defaultMinSize(minHeight = 40.dp)) { Text("Refresh sizes") }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -941,6 +937,6 @@ private fun PermissionRow(name: String, granted: Boolean, why: String, onAsk: ()
                 fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(why, color = Color(0xFFC2CED8), fontSize = 14.sp, lineHeight = 19.sp)
         }
-        if (!granted) Button(onClick = onAsk, Modifier.defaultMinSize(minHeight = 48.dp)) { Text("Allow") }
+        if (!granted) Button(onClick = onAsk, Modifier.defaultMinSize(minHeight = 40.dp)) { Text("Allow") }
     }
 }

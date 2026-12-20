@@ -119,7 +119,7 @@ class Store(val ctx: Context) {
         } catch (e: Exception) {
             if (cache.exists()) parseVersions(cache.readText())
             else listOf(
-                "1.21.4" to "release", "1.21.1" to "release", "1.20.6" to "release",
+                "1.12.1" to "release", "1.21.4" to "release", "1.21.1" to "release", "1.20.6" to "release",
                 "1.20.1" to "release", "1.19.4" to "release", "1.18.2" to "release",
                 "1.17.1" to "release", "1.16.5" to "release", "1.15.2" to "release",
                 "1.14.4" to "release", "1.13.2" to "release", "1.12.2" to "release",

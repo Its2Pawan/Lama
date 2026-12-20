@@ -24,6 +24,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.itspawan.lama.core.*
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import java.io.File
 import kotlin.math.roundToInt
 
 @Composable
@@ -40,12 +45,28 @@ fun ControlsScreen(store: Store, instances: MutableList<Instance>, persist: () -
     var pickerFor by remember { mutableStateOf<String?>(null) } // button id or "gp:<pad>"
     val undoStack = remember { mutableStateListOf<String>() }
     val clipboard = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    var fileMsg by remember { mutableStateOf("") }
     val profile = profiles.getOrNull(active) ?: profiles.first()
     @Suppress("UNUSED_EXPRESSION") tick // recompose trigger after in-place edits
 
     fun save() { store.saveProfiles(profiles, profile.id); store.activeProfileId = profile.id; tick++ }
     fun snapshot() { undoStack.add(ControlsJson.exportProfile(profile)); if (undoStack.size > 30) undoStack.removeAt(0) }
     fun changed() = save()
+    val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) try {
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(ControlsJson.exportProfile(profile).toByteArray()) }
+            fileMsg = "Exported " + profile.name + " controls JSON"
+        } catch (e: Exception) { fileMsg = "Export failed: " + e.message }
+    }
+    val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) try {
+            val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: ""
+            val p = ControlsJson.importProfile(text)
+            if (p != null) { profiles.add(p); active = profiles.lastIndex; save(); fileMsg = "Imported " + p.name + " (" + p.buttons.size + " controls)" }
+            else fileMsg = "Import failed: not a Lama or Pojav controls JSON"
+        } catch (e: Exception) { fileMsg = "Import failed: " + e.message }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Title("Controls", "Profiles, drag editor, keybinds, gamepad and live preview - Pojav-style, built for Lama.")
@@ -79,7 +100,24 @@ fun ControlsScreen(store: Store, instances: MutableList<Instance>, persist: () -
             OutlinedButton(onClick = {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(ControlsJson.exportProfile(profile)))
             }) { Text("Copy export JSON") }
+            OutlinedButton(onClick = { exportFile.launch(profile.name.replace(" ", "_") + "-controls.json") }) {
+                Icon(Icons.Default.FileDownload, null); Text("Export file") }
+            OutlinedButton(onClick = { importFile.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
+                Icon(Icons.Default.FileUpload, null); Text("Import file") }
+            OutlinedButton(onClick = {
+                try {
+                    val f = File(ctx.cacheDir, profile.name.replace(" ", "_") + "-controls.json")
+                    f.writeText(ControlsJson.exportProfile(profile))
+                    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/json"; putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    ctx.startActivity(Intent.createChooser(send, "Share controls - Lama by Its2Pawan"))
+                } catch (e: Exception) { fileMsg = "Share failed: " + e.message }
+            }) { Icon(Icons.Default.Share, null); Text("Share") }
         }
+        if (fileMsg.isNotEmpty()) Text(fileMsg, color = Color(0xFFCFE8FA), fontSize = 13.sp)
+        Text("Import supports Lama JSON and Pojav/Amethyst control JSON (mControlDataList).", color = Color(0xFF93A3B0), fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(importText, { importText = it },
