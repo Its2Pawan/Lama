@@ -16,12 +16,32 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <jni.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #ifdef __ANDROID__
 #include <android/dlext.h>
+// android_create_namespace is not declared in the public NDK headers
+// (dlext.h only exposes android_dlopen_ext + the opaque namespace type),
+// so resolve it at runtime from libdl instead of linking against it.
+#ifndef ANDROID_NAMESPACE_TYPE_SHARED
+#define ANDROID_NAMESPACE_TYPE_SHARED 2
+#endif
+typedef struct android_namespace_t *(*CreateNamespaceFn)(
+    const char *, const char *, const char *, uint64_t, const char *, void *);
+static struct android_namespace_t *lama_create_namespace(const char *libdirs) {
+    CreateNamespaceFn fn = (CreateNamespaceFn)dlsym(
+        RTLD_DEFAULT, "android_create_namespace");
+    if (!fn) {
+        void *libdl = dlopen("libdl.so", RTLD_NOW);
+        if (libdl) fn = (CreateNamespaceFn)dlsym(libdl, "android_create_namespace");
+    }
+    if (!fn) return NULL;
+    return fn("lama_jre", NULL, libdirs, ANDROID_NAMESPACE_TYPE_SHARED,
+              libdirs, NULL);
+}
 #endif
 
 typedef jint (*CreateVMFn)(JavaVM **, void **, void *);
@@ -101,9 +121,7 @@ int main(int argc, char **argv) {
     // Namespace whose search/permitted paths cover the extracted JRE lib
     // dirs, so libjvm's own dependencies resolve from there.
     if (libdirs && libdirs[0]) {
-        ns = android_create_namespace("lama_jre", NULL, libdirs,
-                                      ANDROID_NAMESPACE_TYPE_SHARED,
-                                      libdirs, NULL);
+        ns = lama_create_namespace(libdirs);
         if (!ns) log_line("namespace create failed, falling back to default");
     }
 #endif
