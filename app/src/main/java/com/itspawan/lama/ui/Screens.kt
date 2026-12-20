@@ -108,8 +108,9 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                 Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Text(" New instance", fontSize = 13.sp) }
         }
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.weight(1f).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LazyColumn(Modifier.weight(1.7f), verticalArrangement = Arrangement.spacedBy(10.dp),
+        // Portrait: instances on top, Versions panel full-width below.
+        Column(Modifier.weight(1f).padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 28.dp)) {
                 itemsIndexed(instances, key = { _, inst -> inst.id }) { i, inst ->
                     Panel {
@@ -147,7 +148,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
             }
             // ---- Side version bar: compact header, collapsible options,
             // list always gets the remaining height (min 120dp). ----
-            Panel2(Modifier.width(270.dp).fillMaxHeight()) {
+            Panel2(Modifier.fillMaxWidth().height(340.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(34.dp)) {
                     Text("Versions", fontWeight = FontWeight.Bold, fontSize = 16.sp,
                         modifier = Modifier.weight(1f), maxLines = 1)

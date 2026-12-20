@@ -116,9 +116,10 @@ fun App(store: Store) {
             if (!onboarded) {
                 Onboarding { onboarded = true; store.onboarded = true }
             } else {
-                // Responsive shell: measures the real window (phone landscape
-                // height is only ~360dp) and shrinks rail/padding to fit.
+                // Portrait launcher shell (Boss order): bottom nav on
+                // phones, side rail only on wide/tablet windows.
                 BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding().displayCutoutPadding()) {
+                    val portrait = maxWidth < 600.dp
                     val compact = maxHeight < 430.dp
                     val railWidth = when {
                         maxWidth < 640.dp -> 86.dp
@@ -127,8 +128,9 @@ fun App(store: Store) {
                     }
                     val pad = if (compact) 12.dp else 20.dp
                     val sidePad = when { maxWidth > 1100.dp -> 36.dp; maxWidth > 800.dp -> 24.dp; else -> pad }
-                    Row(Modifier.fillMaxSize()) {
-                        NavRail(screen, railWidth, compact) { screen = it }
+                    Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        if (!portrait) NavRail(screen, railWidth, compact) { screen = it }
                         Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = sidePad, vertical = pad), contentAlignment = Alignment.TopCenter) {
                             Box(Modifier.widthIn(max = 1150.dp).fillMaxSize()) {
                             AnimatedContent(screen, transitionSpec = {
@@ -303,6 +305,8 @@ fun App(store: Store) {
                             }
                         }
                     }
+                    if (portrait) BottomNav(screen) { screen = it }
+                    }
                 }
             }
             // Full launch progress overlay (animated in/out)
@@ -381,6 +385,31 @@ fun NavRail(current: Screen, railWidth: Dp, compact: Boolean, onPick: (Screen) -
 }
 
 @Composable
+fun BottomNav(current: Screen, onPick: (Screen) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Color(0xFF050505))
+        .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Screen.entries.forEach { s ->
+            val active = s == current
+            Column(Modifier.width(64.dp).defaultMinSize(minHeight = 52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .clickable { onPick(s) }
+                .semantics { contentDescription = s.label }
+                .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(NavIcons[s]!!, s.label, Modifier.size(22.dp),
+                    tint = if (active) MaterialTheme.colorScheme.primary else Color(0xFFC2CED8))
+                Text(s.label, fontSize = 10.sp, maxLines = 1, softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                    color = if (active) Color.White else Color(0xFFC2CED8))
+            }
+        }
+    }
+}
+
+@Composable
 fun Onboarding(done: () -> Unit) {
     var step by remember { mutableIntStateOf(0) }
     val ctx = LocalContext.current
@@ -401,7 +430,7 @@ fun Onboarding(done: () -> Unit) {
                 Uri.parse("package:" + ctx.packageName))) } catch (e: Exception) {}
     }
     val pages = listOf(
-        "Welcome to ${Brand.LAUNCHER_NAME}" to "Minecraft Java Edition on Android, crafted by ${Brand.AUTHOR}. Landscape, black theme, smooth controls.",
+        "Welcome to ${Brand.LAUNCHER_NAME}" to "Minecraft Java Edition on Android, crafted by ${Brand.AUTHOR}. Portrait launcher, landscape game, black theme, smooth controls.",
         "Permissions" to "Storage for instances, notifications for downloads and replay renders, overlay for the floating replay button, microphone only if you enable replay mic mix. Each can be skipped and changed later in Manage.",
         "First instance" to "Pick a version, choose RAM, press PLAY. Java version is auto-selected per Minecraft version."
     )
