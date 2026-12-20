@@ -35,7 +35,7 @@ fun FilesScreen(inst: Instance?) {
     val scope = rememberCoroutineScope()
     val root = remember(inst?.id) {
         if (inst != null) instanceDir(ctx, inst) else File(ctx.filesDir, "instances") }
-    var current by remember(inst.id) { mutableStateOf(root) }
+    var current by remember(inst?.id) { mutableStateOf(root) }
     var refresh by remember { mutableIntStateOf(0) }
     var entries by remember { mutableStateOf<List<Pair<File, Long>>>(emptyList()) }
     var renameTarget by remember { mutableStateOf<File?>(null) }

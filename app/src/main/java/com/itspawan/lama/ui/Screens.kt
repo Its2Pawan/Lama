@@ -114,7 +114,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier.padding(vertical = 6.dp)) {
                             Button(onClick = { onSelect(i) }, enabled = i != selected,
-                                Modifier.defaultMinSize(minHeight = 44.dp)) {
+                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)) {
                                 Text(if (i == selected) "Selected" else "Select") }
                             OutlinedButton(onClick = { inst.pinned = !inst.pinned; persist() },
                                 Modifier.defaultMinSize(minHeight = 44.dp)) {
