@@ -58,6 +58,8 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
     var versions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var loadingVersions by remember { mutableStateOf(true) }
     var versionMsg by remember { mutableStateOf("") }
+    var versionError by remember { mutableStateOf<String?>(null) }
+    var optionsOpen by remember { mutableStateOf(false) }
     var refreshVersions by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf("release") }
     var query by remember { mutableStateOf("") }
@@ -70,10 +72,15 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
     val ctx = LocalContext.current
     LaunchedEffect(refreshVersions) {
         loadingVersions = true
-        versions = withContext(Dispatchers.IO) { store.fetchVersions() }
+        val fetched = withContext(Dispatchers.IO) { store.fetchVersions() }
+        versions = fetched.versions
         loadingVersions = false
-        versionMsg = if (versions.isEmpty()) "Could not load versions. Check internet and tap Refresh."
-                     else "${versions.size} versions loaded"
+        versionError = fetched.error
+        versionMsg = when {
+            fetched.offlineFallback -> "Offline list - ${versions.size} versions"
+            fetched.fromCache -> "Cached list - ${versions.size} versions"
+            else -> "${versions.size} versions loaded"
+        }
     }
     val selInst = instances.getOrNull(selected)
     fun startDownload() {
@@ -138,70 +145,85 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                     }
                 }
             }
-            // ---- Side version bar: search + filters + scrollable list ----
+            // ---- Side version bar: compact header, collapsible options,
+            // list always gets the remaining height (min 120dp). ----
             Panel2(Modifier.width(270.dp).fillMaxHeight()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Versions", fontWeight = FontWeight.Bold, fontSize = 17.sp,
-                        modifier = Modifier.weight(1f))
-                    IconButton(onClick = { refreshVersions++ }) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(34.dp)) {
+                    Text("Versions", fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                        modifier = Modifier.weight(1f), maxLines = 1)
+                    IconButton(onClick = { optionsOpen = !optionsOpen }, modifier = Modifier.size(34.dp)) {
+                        Icon(if (optionsOpen) Icons.Default.ExpandLess else Icons.Default.Tune,
+                            "Version options") }
+                    IconButton(onClick = { refreshVersions++ }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.Refresh, "Refresh versions") }
                 }
-                // Small Download / Re-download buttons, side by side in the panel.
                 val selInstalled = selInst != null && VersionManager.isInstalled(ctx, selInst.version)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(onClick = { startDownload() },
                         enabled = selInst != null && !selInstalled && dlProgress < 0,
-                        modifier = Modifier.weight(1f).height(36.dp),
+                        modifier = Modifier.weight(1f).height(34.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                        Icon(Icons.Default.Download, null, Modifier.size(16.dp))
+                        Icon(Icons.Default.Download, null, Modifier.size(15.dp))
                         Text(" Download", fontSize = 12.sp, maxLines = 1) }
                     OutlinedButton(onClick = { startDownload() },
                         enabled = selInstalled && dlProgress < 0,
-                        modifier = Modifier.weight(1f).height(36.dp),
+                        modifier = Modifier.weight(1f).height(34.dp),
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
+                        Icon(Icons.Default.Refresh, null, Modifier.size(15.dp))
                         Text(" Re-download", fontSize = 12.sp, maxLines = 1) }
                 }
                 if (selInst != null) Text(
-                    if (selInstalled) "${selInst.version} installed (SHA-1 verified)"
-                    else "${selInst.version} not downloaded yet - tap Download",
-                    color = Color(0xFFC2CED8), fontSize = 12.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                if (dlProgress >= 0f) {
-                    Spacer(Modifier.height(4.dp))
-                    LinearProgressIndicator(progress = { dlProgress }, Modifier.fillMaxWidth())
-                }
+                    if (selInstalled) "${selInst.version} installed"
+                    else "${selInst.version} not downloaded yet",
+                    color = Color(0xFFC2CED8), fontSize = 11.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                if (dlProgress >= 0f) LinearProgressIndicator(progress = { dlProgress },
+                    Modifier.fillMaxWidth().padding(top = 3.dp))
                 if (dlLabel.isNotEmpty()) Text(dlLabel, color = Color(0xFFCFE8FA),
-                    fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (versionError != null && !loadingVersions) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF3A1414)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text("Manifest failed: $versionError", color = Color(0xFFFFB3B3),
+                            fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f))
+                        TextButton(onClick = { refreshVersions++ },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                            modifier = Modifier.height(28.dp)) { Text("Retry", fontSize = 12.sp) }
+                    }
+                }
+                if (optionsOpen) {
+                    Text("Mod loader", color = Color(0xFFC2CED8), fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LOADERS.forEach { l ->
+                            FilterChip(instances.getOrNull(selected)?.loader == l, {
+                                instances.getOrNull(selected)?.let { it.loader = l; persist() }
+                            }, label = { Text(l, fontSize = 12.sp, maxLines = 1) },
+                                modifier = Modifier.height(30.dp)) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(34.dp)) {
+                        Text("Search versions", Modifier.weight(1f), fontSize = 12.sp, maxLines = 1)
+                        Switch(checked = searchEnabled, onCheckedChange = {
+                            searchEnabled = it; store.versionSearchEnabled = it
+                            if (!it) query = ""
+                        }, modifier = Modifier.height(28.dp))
+                    }
+                    if (searchEnabled) {
+                        OutlinedTextField(query, { query = it }, label = { Text("Search versions") },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
-                // Mod loader selector for the selected instance (persisted).
-                Text("Mod loader", color = Color(0xFFC2CED8), fontSize = 13.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LOADERS.forEach { l ->
-                        FilterChip(instances.getOrNull(selected)?.loader == l, {
-                            instances.getOrNull(selected)?.let { it.loader = l; persist() }
-                        }, label = { Text(l, fontSize = 12.sp, maxLines = 1) },
-                            modifier = Modifier.height(32.dp)) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(40.dp)) {
-                    Text("Search versions", Modifier.weight(1f), fontSize = 13.sp, maxLines = 1)
-                    Switch(checked = searchEnabled, onCheckedChange = {
-                        searchEnabled = it; store.versionSearchEnabled = it
-                        if (!it) query = ""
-                    })
-                }
-                if (searchEnabled) {
-                    OutlinedTextField(query, { query = it }, label = { Text("Search versions") },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true)
-                }
-                Spacer(Modifier.height(6.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("release", "snapshot", "old_beta", "old_alpha").forEach { f ->
                         FilterChip(filter == f, { filter = f },
-                            label = { Text(f.replace("_", " "), fontSize = 12.sp, maxLines = 1) },
-                            modifier = Modifier.height(32.dp)) }
+                            label = { Text(f.replace("_", " "), fontSize = 11.sp, maxLines = 1) },
+                            modifier = Modifier.height(28.dp)) }
                 }
                 Spacer(Modifier.height(6.dp))
                 val shown = remember(versions, filter, query, searchEnabled) {
@@ -214,18 +236,18 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                     val idx = shown.indexOfFirst { it.first == selVersion }
                     if (idx >= 0) versionListState.scrollToItem(idx)
                 }
-                Text(when {
-                    loadingVersions -> "Loading versions..."
-                    shown.isEmpty() -> "No $filter versions match \"$query\"."
-                    else -> "${shown.size} ${filter.replace("_", " ")} versions - tap to select"
-                }, color = Color(0xFFC2CED8), fontSize = 13.sp)
-                if (loadingVersions) {
-                    Spacer(Modifier.height(10.dp)); CircularProgressIndicator()
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(22.dp)) {
+                    if (loadingVersions) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Text(when {
+                        loadingVersions -> " Loading versions..."
+                        shown.isEmpty() -> "No $filter versions match. Tap Retry above."
+                        else -> "${shown.size} ${filter.replace("_", " ")} - tap to select"
+                    }, color = Color(0xFFC2CED8), fontSize = 12.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.height(4.dp))
                 LazyColumn(state = versionListState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(vertical = 6.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth().heightIn(min = 120.dp),
+                    contentPadding = PaddingValues(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(shown, key = { it.first + it.second }) { (v, type) ->
                         val isSel = instances.getOrNull(selected)?.version == v
@@ -255,8 +277,8 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                         }
                     }
                 }
-                if (versionMsg.isNotEmpty())
-                    Text(versionMsg, color = Color(0xFF93A3B0), fontSize = 12.sp)
+                if (versionMsg.isNotEmpty() && versionError == null)
+                    Text(versionMsg, color = Color(0xFF93A3B0), fontSize = 11.sp, maxLines = 1)
             }
         }
     }

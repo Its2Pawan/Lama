@@ -8,6 +8,20 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class VersionFetch(val versions: List<Pair<String, String>>, val error: String? = null,
+    val fromCache: Boolean = false, val offlineFallback: Boolean = false)
+
+val OFFLINE_VERSIONS: List<Pair<String, String>> = listOf(
+    "1.12.1" to "release", "1.21.4" to "release", "1.21.1" to "release", "1.20.6" to "release",
+    "1.20.1" to "release", "1.19.4" to "release", "1.18.2" to "release",
+    "1.17.1" to "release", "1.16.5" to "release", "1.15.2" to "release",
+    "1.14.4" to "release", "1.13.2" to "release", "1.12.2" to "release",
+    "1.11.2" to "release", "1.10.2" to "release", "1.9.4" to "release",
+    "1.8.9" to "release", "1.7.10" to "release",
+    "24w46a" to "snapshot", "23w51b" to "snapshot", "22w13a" to "snapshot",
+    "b1.7.3" to "old_beta", "b1.8.1" to "old_beta",
+    "a1.2.6" to "old_alpha", "rd-132211" to "old_alpha")
+
 /** Local persistence (SharedPreferences JSON) + Mojang manifest + runtime checks. */
 class Store(val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("itspawan", Context.MODE_PRIVATE)
@@ -127,25 +141,21 @@ class Store(val ctx: Context) {
     var log: String get() = prefs.getString("log", "") ?: ""; set(v) = prefs.edit().putString("log", v.takeLast(20000)).apply()
 
     /** Fetch Mojang version manifest with disk cache + offline fallback. */
-    fun fetchVersions(): List<Pair<String, String>> {
+    fun fetchVersions(): VersionFetch {
         val cache = File(filesDir, "version_manifest.json")
         return try {
             val conn = URL("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").openConnection() as HttpURLConnection
             conn.connectTimeout = 8000; conn.readTimeout = 8000
             val text = conn.inputStream.bufferedReader().readText()
-            cache.writeText(text); parseVersions(text)
+            val parsed = parseVersions(text)
+            if (parsed.isEmpty()) throw IllegalStateException("Manifest had no versions")
+            cache.writeText(text)
+            VersionFetch(parsed)
         } catch (e: Exception) {
-            if (cache.exists()) parseVersions(cache.readText())
-            else listOf(
-                "1.12.1" to "release", "1.21.4" to "release", "1.21.1" to "release", "1.20.6" to "release",
-                "1.20.1" to "release", "1.19.4" to "release", "1.18.2" to "release",
-                "1.17.1" to "release", "1.16.5" to "release", "1.15.2" to "release",
-                "1.14.4" to "release", "1.13.2" to "release", "1.12.2" to "release",
-                "1.11.2" to "release", "1.10.2" to "release", "1.9.4" to "release",
-                "1.8.9" to "release", "1.7.10" to "release",
-                "24w46a" to "snapshot", "23w51b" to "snapshot", "22w13a" to "snapshot",
-                "b1.7.3" to "old_beta", "b1.8.1" to "old_beta",
-                "a1.2.6" to "old_alpha", "rd-132211" to "old_alpha")
+            val cached = runCatching { if (cache.exists()) parseVersions(cache.readText()) else emptyList() }
+                .getOrDefault(emptyList())
+            if (cached.isNotEmpty()) VersionFetch(cached, error = e.message ?: "Network error", fromCache = true)
+            else VersionFetch(OFFLINE_VERSIONS, error = e.message ?: "Network error", offlineFallback = true)
         }
     }
     private fun parseVersions(text: String): List<Pair<String, String>> {
