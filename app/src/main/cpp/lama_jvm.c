@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <malloc.h>
 #ifdef __ANDROID__
 #include <android/dlext.h>
 // android_create_namespace is not declared in the public NDK headers
@@ -106,6 +107,12 @@ static void preload_jre_libs(const char *libdirs) {
 }
 
 int main(int argc, char **argv) {
+    // Android 14 heap tagging (MTE/TBI): OpenJDK/LWJGL native code stores
+    // pointers with tag bits stripped/truncated -> "Pointer tag truncated"
+    // abort (exit 134). Disable heap tagging for this process first.
+#ifdef __ANDROID__
+    mallopt(-204, 0); // M_BIONIC_SET_HEAP_TAGGING_LEVEL = NONE
+#endif
     const char *libjvm = getenv("LAMA_LIBJVM");
     const char *libdirs = getenv("LAMA_JRE_LIBDIRS");
     if (!libjvm || !libjvm[0]) {

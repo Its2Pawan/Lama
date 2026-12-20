@@ -45,12 +45,22 @@ import kotlinx.coroutines.*
 import java.io.File
 
 @Composable fun Title(t: String, sub: String = "") {
-    Column { Text(t, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        if (sub.isNotEmpty()) Text(sub, color = Color(0xFFC2CED8), fontSize = 14.sp, lineHeight = 19.sp); Spacer(Modifier.height(10.dp)) }
+    Column(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(5.dp).height(34.dp).clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.primary))
+            Spacer(Modifier.width(12.dp))
+            Text(t, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black, maxLines = 2)
+        }
+        if (sub.isNotEmpty()) Text(sub, color = Color(0xFFB9AEC9), fontSize = 14.sp, lineHeight = 20.sp,
+            modifier = Modifier.padding(start = 17.dp, top = 6.dp))
+        Spacer(Modifier.height(16.dp))
+    }
 }
 @Composable fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) { Column(Modifier.padding(16.dp), content = content) }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D0B13)),
+        border = BorderStroke(1.dp, Color(0xFF2B2138))) { Column(Modifier.padding(18.dp), content = content) }
 }
 
 @Composable
@@ -285,9 +295,10 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
     }
 }
 @Composable fun Panel2(modifier: Modifier, fill: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
-        Column((if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).padding(14.dp), content = content) }
+    Card(modifier, shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D0B13)),
+        border = BorderStroke(1.dp, Color(0xFF2B2138))) {
+        Column((if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).padding(16.dp), content = content) }
 }
 
 @Composable

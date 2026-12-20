@@ -119,7 +119,7 @@ pack_jre 21 "${LAMA_JRE21_URL:-$DEF_JRE21}" "${LAMA_JRE21_SHA256:-}"
 # GL4ES MIT, LWJGL BSD-3, Mesa/OpenAL LGPL - credited in LICENSES.md).
 # Only component binaries are extracted, no launcher code is copied.
 DEF_NATIVE_APK="https://github.com/AngelAuraMC/Amethyst-Android/releases/download/1.1.7/Amethyst.apk"
-if [ -s app/src/main/jniLibs/arm64-v8a/libng_gl4es.so ] && [ -s "$ASSETS/lwjgl-natives.zip" ] && [ "${FORCE_PREPACK:-0}" != "1" ]; then
+if [ -s app/src/main/jniLibs/arm64-v8a/libng_gl4es.so ] && [ -s "$ASSETS/lwjgl-natives.zip" ] && unzip -l "$ASSETS/lwjgl-natives.zip" 2>/dev/null | grep -q lwjgl-lwjglx && [ "${FORCE_PREPACK:-0}" != "1" ]; then
   echo "Lama prepack: GL4ES+LWJGL already packed - cache hit."
   STATUS="$STATUS \"gl4es\": \"bundled\", \"lwjgl\": \"bundled\","
 else
@@ -133,7 +133,8 @@ else
     "lib/arm64-v8a/libzink_dri.so" "lib/arm64-v8a/libspirv-cross-c-shared.so" \
     "lib/arm64-v8a/libc++_shared.so" "lib/arm64-v8a/libSDL2.so" \
     "assets/components/lwjgl-3.3.3-natives/arm64-v8a/*" \
-    "assets/components/caciocavallo/*" "assets/components/caciocavallo17/*" || true)
+    "assets/components/caciocavallo/*" "assets/components/caciocavallo17/*" \
+    "assets/components/lwjgl3/3.3.3/*" "assets/components/methods_injector_agent/*" || true)
   cp "$WORK"/native/lib/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/
   # LWJGL natives + caciocavallo jars -> one zip the app extracts on launch
   (cd "$WORK/native/assets/components" && zip -qr "$OLDPWD/$ASSETS/lwjgl-natives.zip" .)

@@ -87,6 +87,14 @@ object GameLog {
         val text = (if (start >= 0) lines.drop(start) else lines).joinToString("\n")
         val out = mutableListOf<String>()
         when {
+            text.contains("Pointer tag", ignoreCase = true) ||
+                text.contains("tag truncated", ignoreCase = true) ||
+                exitCode == 134 ->
+                out.add("DIAGNOSIS: native crash (SIGABRT, exit 134) - Android heap " +
+                    "tagging / tagged pointers vs OpenJDK+LWJGL native code. This build " +
+                    "disables heap tagging (memtagMode=off + mallopt in the native JVM " +
+                    "launcher) and uses lwjglx for LWJGL2 games (MC <=1.12.2). If it still " +
+                    "aborts, share this log - the abort line above names the library.")
             text.contains("Permission denied") || text.contains("error=13") ->
                 out.add("DIAGNOSIS: Android W^X blocked executing Java from a writable " +
                     "directory (OpenJDK launcher re-execs JAVA_HOME/bin/java). This build " +

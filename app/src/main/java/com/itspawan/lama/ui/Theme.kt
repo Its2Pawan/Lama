@@ -33,11 +33,12 @@ val LamaFonts = listOf("Lama Body", "Lama Display", "Lama Pixel", "Lama Mono", "
 fun LamaTheme(preset: ThemePreset, content: @Composable () -> Unit) {
     val accent = Color(preset.accent)
     val scheme = darkColorScheme(
-        primary = accent, onPrimary = Color.Black,
+        primary = accent, onPrimary = Color.White,
         background = Color(preset.background), onBackground = Color.White,
         surface = Color(preset.surface), onSurface = Color.White,
-        surfaceVariant = Color(0xFF141414), onSurfaceVariant = Color(0xFFD3DEE7),
-        outline = Color(0xFF3A3A3A), primaryContainer = accent.copy(alpha = 0.18f)
+        surfaceVariant = Color(0xFF17111F), onSurfaceVariant = Color(0xFFCFC6DB),
+        outline = Color(0xFF332845), primaryContainer = accent.copy(alpha = 0.22f),
+        secondaryContainer = Color(0xFF1D1529), onPrimaryContainer = Color.White
     )
     MaterialTheme(colorScheme = scheme,
         typography = Typography(
@@ -52,7 +53,8 @@ fun LamaTheme(preset: ThemePreset, content: @Composable () -> Unit) {
             bodySmall = Typography().bodySmall.copy(fontFamily = fontFor(preset.font), fontSize = 13.sp, lineHeight = 18.sp),
             labelLarge = Typography().labelLarge.copy(fontFamily = fontFor(preset.font), fontSize = 15.sp),
             labelMedium = Typography().labelMedium.copy(fontFamily = fontFor(preset.font), fontSize = 13.sp)),
-        shapes = Shapes(medium = RoundedCornerShape(preset.corner.dp), large = RoundedCornerShape((preset.corner + 6).dp)),
+        shapes = Shapes(extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp),
+            medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(26.dp), extraLarge = RoundedCornerShape(32.dp)),
         content = content)
 }
 

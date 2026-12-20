@@ -108,7 +108,7 @@ fun App(store: Store) {
     fun persist() { store.saveInstances(instances); store.saveAccounts(accounts); store.saveTheme(theme) }
 
     LamaTheme(theme) {
-        Box(Modifier.fillMaxSize().background(Color(theme.background))) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0B0614), Color(theme.background), Color.Black)))) {
             if (bgUri != null) {
                 AsyncImage(model = Uri.parse(bgUri), contentDescription = null,
                     modifier = Modifier.fillMaxSize().blur((theme.blur * 24).dp),
@@ -128,7 +128,7 @@ fun App(store: Store) {
                         compact -> 94.dp
                         else -> 106.dp
                     }
-                    val pad = if (compact) 12.dp else 20.dp
+                    val pad = if (compact) 12.dp else 16.dp
                     val sidePad = when { maxWidth > 1100.dp -> 36.dp; maxWidth > 800.dp -> 24.dp; else -> pad }
                     Column(Modifier.fillMaxSize()) {
                     Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -388,26 +388,73 @@ fun NavRail(current: Screen, railWidth: Dp, compact: Boolean, onPick: (Screen) -
 
 @Composable
 fun BottomNav(current: Screen, onPick: (Screen) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Color(0xFF050505))
-        .horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Screen.entries.forEach { s ->
-            val active = s == current
-            Column(Modifier.width(60.dp).defaultMinSize(minHeight = 52.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                .clickable { onPick(s) }
-                .semantics { contentDescription = s.label }
-                .padding(vertical = 6.dp),
+    // Premium 5-item bottom nav (ui-ux-pro-max: bottom nav <= 5).
+    // Everything else lives behind More.
+    var showMore by remember { mutableStateOf(false) }
+    val main = listOf(Screen.Play, Screen.Instances, Screen.Mods, Screen.Controls)
+    val moreScreens = Screen.entries.filter { it !in main }
+    val moreActive = current in moreScreens
+    Column(Modifier.fillMaxWidth().background(Color(0xFF08060C))
+        .border(1.dp, Color(0xFF211A2E))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            main.forEach { s ->
+                val active = s == current
+                Column(Modifier.weight(1f).defaultMinSize(minHeight = 56.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .clickable { onPick(s) }
+                    .semantics { contentDescription = s.label }
+                    .padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(NavIcons[s]!!, s.label, Modifier.size(23.dp),
+                        tint = if (active) MaterialTheme.colorScheme.primary else Color(0xFFB9AEC9))
+                    Spacer(Modifier.height(3.dp))
+                    Text(s.label, fontSize = 11.sp, maxLines = 1, softWrap = false,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        color = if (active) Color.White else Color(0xFFB9AEC9))
+                }
+            }
+            Column(Modifier.weight(1f).defaultMinSize(minHeight = 56.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (moreActive) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .clickable { showMore = true }
+                .semantics { contentDescription = "More" }
+                .padding(vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(NavIcons[s]!!, s.label, Modifier.size(22.dp),
-                    tint = if (active) MaterialTheme.colorScheme.primary else Color(0xFFC2CED8))
-                Text(s.label, fontSize = 10.sp, maxLines = 1, softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                    color = if (active) Color.White else Color(0xFFC2CED8))
+                Icon(Icons.Default.MoreHoriz, "More", Modifier.size(23.dp),
+                    tint = if (moreActive) MaterialTheme.colorScheme.primary else Color(0xFFB9AEC9))
+                Spacer(Modifier.height(3.dp))
+                Text("More", fontSize = 11.sp, maxLines = 1, softWrap = false,
+                    fontWeight = if (moreActive) FontWeight.Bold else FontWeight.Normal,
+                    color = if (moreActive) Color.White else Color(0xFFB9AEC9))
             }
         }
+    }
+    if (showMore) {
+        AlertDialog(onDismissRequest = { showMore = false },
+            containerColor = Color(0xFF0D0B13), shape = RoundedCornerShape(28.dp),
+            title = { Text("More", fontWeight = FontWeight.Black, fontSize = 22.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    moreScreens.forEach { s ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(if (s == current) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .clickable { showMore = false; onPick(s) }
+                            .defaultMinSize(minHeight = 52.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(NavIcons[s]!!, s.label, Modifier.size(22.dp),
+                                tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(14.dp))
+                            Text(s.label, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMore = false }) { Text("Close") }
+            })
     }
 }
 
@@ -490,8 +537,9 @@ fun PlayScreen(store: Store, instances: List<Instance>, selected: Int,
                preparing: Boolean = false, prepLabel: String = "", prepProgress: Float = -1f,
                onNavigate: (Screen) -> Unit = {},
                onPlay: () -> Unit) {
-    // Pojav-style portrait home, Lama violet/black redesign (own code):
-    // account on top, menu list, instance selector + big PLAY at bottom.
+    // Premium portrait home (ui-ux-pro-max + frontend-design rules):
+    // hero banner, one clear PLAY action, 2-column menu grid, clean spacing,
+    // 48dp+ touch targets, no squeezed cards. Own clean-room code.
     val inst = instances.getOrNull(selected)
     val account = accounts.getOrNull(accountIdx)
     val ctx = LocalContext.current
@@ -539,66 +587,83 @@ fun PlayScreen(store: Store, instances: List<Instance>, selected: Int,
             ctx.startActivity(Intent.createChooser(send, "Share Lama log"))
         } catch (e: Exception) { homeMsg = "Share log failed: ${e.message}" }
     }
+    val accent = MaterialTheme.colorScheme.primary
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
-            .padding(top = 6.dp, bottom = 12.dp)) {
-            // Top account bar
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-                border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
-                Row(Modifier.fillMaxWidth().clickable { onNavigate(Screen.Accounts) }
-                    .padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Hero banner: logo, brand, account
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF2A0A4A), Color(0xFF12081F), Color(0xFF050505))))
+                .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(28.dp))
+                .clickable { onNavigate(Screen.Accounts) }
+                .padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.lama_logo), "Lama logo",
-                        Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Fit)
-                    Spacer(Modifier.width(12.dp))
+                        Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)), contentScale = ContentScale.Fit)
+                    Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(account?.username ?: "No account", fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${account?.type ?: ""} account · ${Brand.LAUNCHER_NAME} by ${Brand.AUTHOR}",
-                            color = Color(0xFFC2CED8), fontSize = 13.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
+                        Text(Brand.LAUNCHER_NAME.uppercase(), fontSize = 34.sp, lineHeight = 36.sp,
+                            fontWeight = FontWeight.Black, letterSpacing = 2.sp, maxLines = 1)
+                        Text("Minecraft Java Edition", color = Color(0xFFD8CFF0), fontSize = 14.sp, maxLines = 1)
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Person, null, Modifier.size(16.dp), tint = accent)
+                            Spacer(Modifier.width(6.dp))
+                            Text(account?.username ?: "No account", fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("  ·  ${account?.type ?: ""}", color = Color(0xFFB9AEC9),
+                                fontSize = 12.sp, maxLines = 1)
+                        }
                     }
-                    Icon(Icons.Default.Person, "Accounts", tint = MaterialTheme.colorScheme.primary)
                 }
             }
             if (accounts.size > 1) {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     accounts.forEachIndexed { i, acc ->
                         FilterChip(selected = i == accountIdx, onClick = { onSelectAccount(i) },
                             label = { Text(acc.username, fontSize = 13.sp, maxLines = 1) },
-                            modifier = Modifier.height(36.dp)) }
+                            modifier = Modifier.height(38.dp)) }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            // Menu list
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-                border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
+            // Menu grid: 2 columns, generous tiles
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MenuTile(Modifier.weight(1f), Icons.Default.Gamepad, "Controls", "Buttons & presets") { onNavigate(Screen.Controls) }
+                    MenuTile(Modifier.weight(1f), Icons.Default.Extension, "Mods", "Mods & modpacks") { onNavigate(Screen.Mods) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MenuTile(Modifier.weight(1f), Icons.Default.FolderOpen, "Files", "Game directory") { onNavigate(Screen.Files) }
+                    MenuTile(Modifier.weight(1f), Icons.Default.Settings, "Settings", "Video & Java") { onNavigate(Screen.Settings) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MenuTile(Modifier.weight(1f), Icons.Default.GridView, "Instances", "Versions & loader") { onNavigate(Screen.Instances) }
+                    MenuTile(Modifier.weight(1f), Icons.Default.PlayCircle, "Execute jar", "Installer / tool") { jarPicker.launch("*/*") }
+                }
+            }
+            // Secondary actions list
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D0B13)),
+                border = BorderStroke(1.dp, Color(0xFF2B2138))) {
                 Column {
-                    HomeMenuRow(Icons.Default.Gamepad, "Custom Controls",
-                        "Edit buttons, presets, export/import") { onNavigate(Screen.Controls) }
-                    HomeMenuRow(Icons.Default.Extension, "Mods & Modpacks",
-                        "Download mods for ${inst?.name ?: "instance"}") { onNavigate(Screen.Mods) }
-                    HomeMenuRow(Icons.Default.PlayCircle, "Execute jar",
-                        "Run a .jar (installer/tool) with bundled Java") { jarPicker.launch("*/*") }
-                    HomeMenuRow(Icons.Default.Share, "Share log",
-                        "Send full launch log (.txt)") { shareLog() }
-                    HomeMenuRow(Icons.Default.Save, "Save log",
-                        "Save full log as .txt file") { saveLogLauncher.launch("lama-launch-log.txt") }
-                    HomeMenuRow(Icons.Default.FolderOpen, "Open game directory",
-                        "Mods, saves, resource packs, config") { onNavigate(Screen.Files) }
-                    HomeMenuRow(Icons.Default.GridView, "Instances & Versions",
-                        "Version selector, loader, download") { onNavigate(Screen.Instances) }
-                    HomeMenuRow(Icons.Default.Settings, "Settings",
-                        "Video, controls, Java tweaks, experimental") { onNavigate(Screen.Settings) }
+                    HomeMenuRow(Icons.Default.Share, "Share log", "Send full launch log (.txt)") { shareLog() }
+                    HorizontalDivider(color = Color(0xFF211A2E), modifier = Modifier.padding(horizontal = 18.dp))
+                    HomeMenuRow(Icons.Default.Save, "Save log", "Save full log as .txt file") { saveLogLauncher.launch("lama-launch-log.txt") }
+                    HorizontalDivider(color = Color(0xFF211A2E), modifier = Modifier.padding(horizontal = 18.dp))
+                    HomeMenuRow(Icons.Default.Download, "Download by link", "Mods, packs, files by URL") { onNavigate(Screen.Download) }
                 }
             }
             if (preparing) {
-                Spacer(Modifier.height(12.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101418))) {
-                    Column(Modifier.padding(16.dp)) {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF120B1D)),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))) {
+                    Column(Modifier.padding(18.dp)) {
                         Text(prepLabel.ifEmpty { "Preparing Java automatically..." },
-                            color = Color(0xFFCFE8FA), fontSize = 15.sp)
-                        Spacer(Modifier.height(10.dp))
+                            color = Color(0xFFE6DFF7), fontSize = 15.sp, lineHeight = 20.sp)
+                        Spacer(Modifier.height(12.dp))
                         if (prepProgress >= 0f) LinearProgressIndicator(progress = { prepProgress }, Modifier.fillMaxWidth())
                         else LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
@@ -606,31 +671,35 @@ fun PlayScreen(store: Store, instances: List<Instance>, selected: Int,
             }
             val shown = homeMsg.ifEmpty { status }
             if (shown.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101418))) {
-                    Text(shown, Modifier.padding(16.dp), color = Color(0xFFCFE8FA), fontSize = 15.sp)
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0D0B13)),
+                    border = BorderStroke(1.dp, Color(0xFF2B2138))) {
+                    Text(shown, Modifier.padding(18.dp), color = Color(0xFFD8CFF0),
+                        fontSize = 15.sp, lineHeight = 21.sp)
                 }
             }
+            Spacer(Modifier.height(2.dp))
         }
-        // Bottom instance selector + big PLAY (always visible)
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-            border = BorderStroke(1.dp, Color(0xFF2A2A2A))) {
-            Column(Modifier.padding(14.dp)) {
+        Spacer(Modifier.height(14.dp))
+        // Bottom dock: instance selector + big PLAY (always visible)
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D0B13)),
+            border = BorderStroke(1.dp, Color(0xFF2B2138))) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     instances.forEachIndexed { i, it2 ->
                         FilterChip(selected = i == selected, onClick = { onSelectInstance(i) },
                             label = { Text("${it2.name} · ${it2.version} · ${it2.loader}",
                                 fontSize = 13.sp, maxLines = 1) },
-                            modifier = Modifier.height(38.dp)) }
+                            modifier = Modifier.height(40.dp)) }
                 }
-                Spacer(Modifier.height(6.dp))
                 val profiles = remember(inst?.id) { store.loadProfiles() }
                 var presetTick by remember { mutableIntStateOf(0) }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("Controls:", color = Color(0xFFC2CED8), fontSize = 13.sp)
+                    Text("Controls", color = Color(0xFFB9AEC9), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     profiles.forEach { prof ->
                         val isPreset = inst?.controlProfile == prof.id ||
                             (inst?.controlProfile.isNullOrEmpty() && store.activeProfileId == prof.id)
@@ -638,22 +707,51 @@ fun PlayScreen(store: Store, instances: List<Instance>, selected: Int,
                             inst?.controlProfile = prof.id; store.activeProfileId = prof.id
                             persist(); presetTick++
                         }, label = { Text(prof.name, fontSize = 13.sp, maxLines = 1) },
-                            modifier = Modifier.height(34.dp)) }
+                            modifier = Modifier.height(36.dp)) }
                     if (presetTick < 0) Text("")
                 }
-                Spacer(Modifier.height(10.dp))
-                Button(onClick = onPlay, enabled = !preparing,
-                    modifier = Modifier.fillMaxWidth().height(64.dp),
-                    shape = RoundedCornerShape(18.dp)) {
-                    Icon(Icons.Default.PlayArrow, null, Modifier.size(28.dp)); Spacer(Modifier.width(8.dp))
-                    Text(if (preparing) "PREPARING..." else "PLAY", fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Box(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(22.dp))
+                    .background(if (preparing) Brush.horizontalGradient(listOf(Color(0xFF3A3A3A), Color(0xFF2A2A2A)))
+                        else Brush.horizontalGradient(listOf(accent, Color(0xFF6D28D9))))
+                    .clickable(enabled = !preparing) { onPlay() }
+                    .semantics { contentDescription = "Play" },
+                    contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlayArrow, null, Modifier.size(30.dp), tint = Color.White)
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (preparing) "PREPARING" else "PLAY", fontSize = 24.sp,
+                            fontWeight = FontWeight.Black, letterSpacing = 3.sp,
+                            color = Color.White, maxLines = 1, softWrap = false)
+                    }
                 }
-                Text("Minecraft ${inst?.version ?: "-"} · Java " +
-                    "${inst?.let { if (it.java == "Auto") JavaPicker.javaFor(it.version) else it.java } ?: "-"} · " +
-                    "${inst?.ramMb ?: 0} MB · ${inst?.renderer ?: ""}",
-                    color = Color(0xFF93A3B0), fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 6.dp))
+                Text("Minecraft ${inst?.version ?: "-"}  ·  Java " +
+                    "${inst?.let { if (it.java == "Auto") JavaPicker.javaFor(it.version) else it.java } ?: "-"}  ·  " +
+                    "${inst?.ramMb ?: 0} MB  ·  ${inst?.renderer ?: ""}  ·  by ${Brand.AUTHOR}",
+                    color = Color(0xFF8E82A3), fontSize = 12.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuTile(modifier: Modifier, icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Card(modifier.height(104.dp).clickable { onClick() }
+        .semantics { contentDescription = title },
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D0B13)),
+        border = BorderStroke(1.dp, Color(0xFF2B2138))) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center) {
+                Icon(icon, title, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+            Column {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = Color(0xFFB9AEC9), fontSize = 12.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -662,9 +760,9 @@ fun PlayScreen(store: Store, instances: List<Instance>, selected: Int,
 @Composable
 private fun HomeMenuRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onClick() }
-        .defaultMinSize(minHeight = 58.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        .defaultMinSize(minHeight = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center) {
             Icon(icon, title, Modifier.size(23.dp), tint = MaterialTheme.colorScheme.primary)
@@ -673,9 +771,9 @@ private fun HomeMenuRow(icon: ImageVector, title: String, subtitle: String, onCl
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
-            Text(subtitle, color = Color(0xFFC2CED8), fontSize = 13.sp, maxLines = 1,
+            Text(subtitle, color = Color(0xFFB9AEC9), fontSize = 13.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.Default.ChevronRight, null, tint = Color(0xFF93A3B0))
+        Icon(Icons.Default.ChevronRight, null, tint = Color(0xFF8E82A3))
     }
 }

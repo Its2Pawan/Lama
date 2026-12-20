@@ -18,6 +18,7 @@
         android:allowBackup="true"
         android:supportsRtl="true"
         android:extractNativeLibs="true"
+        android:memtagMode="off"
         android:requestLegacyExternalStorage="true">
         <meta-data android:name="author" android:value="Its2Pawan" />
         <!-- Launcher interface is portrait (Boss order); game stays landscape. -->

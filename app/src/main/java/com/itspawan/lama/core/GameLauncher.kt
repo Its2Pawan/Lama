@@ -18,7 +18,8 @@ object GameLauncher {
     /** Extract bundled LWJGL natives + caciocavallo jars (one time). */
     fun ensureNatives(ctx: Context, log: (String) -> Unit): Boolean {
         val dest = nativesDir(ctx)
-        if (File(dest, "lwjgl-3.3.3-natives/arm64-v8a/liblwjgl.so").exists()) return true
+        if (File(dest, "lwjgl-3.3.3-natives/arm64-v8a/liblwjgl.so").exists() &&
+            File(dest, "lwjgl3/3.3.3/lwjgl-lwjglx.jar").exists()) return true
         return try {
             dest.mkdirs()
             ZipInputStream(ctx.assets.open("components/lwjgl-natives.zip").buffered()).use { zip ->
@@ -54,8 +55,12 @@ object GameLauncher {
         val jreRoot = RuntimeManager.runtimeDir(ctx, major)
         val jreLibDirs = RuntimeManager.libraryDirs(ctx, major)
         val nativesPath = File(nativesDir(ctx), "lwjgl-3.3.3-natives/arm64-v8a")
-        val cacioJars = nativesDir(ctx).walkTopDown()
-            .filter { it.name.endsWith(".jar") }.toList()
+        val cacioDir = if (major <= 8) "caciocavallo" else "caciocavallo17"
+        val cacioJars = File(nativesDir(ctx), cacioDir).listFiles()
+            ?.filter { it.name.endsWith(".jar") }?.sortedBy { it.name } ?: emptyList()
+        val lwjgl3Jars = File(nativesDir(ctx), "lwjgl3/3.3.3").listFiles()
+            ?.filter { it.name.endsWith(".jar") && !it.name.contains("vulkan") }
+            ?.sortedBy { it.name } ?: emptyList()
         GameLog.begin(ctx, listOf(
             "Instance: ${inst.name} - Minecraft ${inst.version} - loader ${inst.loader} - Java $major - RAM ${inst.ramMb} MB - renderer ${inst.renderer}",
             "Java exec: ${nativeJvm(ctx).absolutePath} " +
@@ -80,6 +85,7 @@ object GameLauncher {
         val cp = mutableListOf<String>()
         val libs = vjson.optJSONArray("libraries")
         var missingLibs = 0
+        var isLwjgl2 = false
         if (libs != null) for (i in 0 until libs.length()) {
             val lib = libs.getJSONObject(i)
             // Respect Mojang OS rules (treated as Linux/aarch64, like the
@@ -97,11 +103,28 @@ object GameLauncher {
             }
             val a = lib.optJSONObject("downloads")
                 ?.optJSONObject("artifact") ?: continue
+            val libName = lib.optString("name")
+            if (libName.startsWith("org.lwjgl:lwjgl:2") ||
+                libName.startsWith("org.lwjgl.lwjgl:lwjgl:2")) isLwjgl2 = true
+            // MC <=1.12.2 ships LWJGL2 (desktop natives, no Android build).
+            // Exclude its jars; lwjglx (LWJGL2 API on LWJGL3) replaces them.
+            if (libName.contains("lwjgl") && !libName.contains(":3") ||
+                libName.contains("jinput") || libName.contains("jutils")) continue
             val f = File(libDir, a.getString("path"))
             if (f.exists()) cp.add(f.absolutePath) else missingLibs++
         }
         if (missingLibs > 0) emit("WARNING: $missingLibs libraries missing on disk - game may crash with ClassNotFound")
-        // caciocavallo AWT bridge jars (headless window toolkit for Android)
+        if (isLwjgl2) {
+            // lwjglx first so org.lwjgl.* (LWJGL2 API) resolves to the
+            // compatibility layer, then LWJGL3 core jars + natives path.
+            val lwjglx = lwjgl3Jars.filter { it.name.contains("lwjglx") }
+            val rest = lwjgl3Jars.filter { !it.name.contains("lwjglx") }
+            (lwjglx + rest).forEach { cp.add(it.absolutePath) }
+            emit("LWJGL2 game detected: using lwjglx compatibility layer on LWJGL3 " +
+                "(${lwjgl3Jars.size} jars, lwjglx=${lwjglx.isNotEmpty()})")
+            if (lwjglx.isEmpty()) emit("WARNING: lwjgl-lwjglx.jar missing - install latest Lama APK (prepack)")
+        }
+        // caciocavallo AWT bridge jars (only the set matching this Java)
         cacioJars.forEach { cp.add(it.absolutePath) }
         if (cacioJars.isEmpty()) emit("WARNING: no caciocavallo jars found - AWT bridge missing")
         cp.add(File(vDir, "${inst.version}.jar").absolutePath)
@@ -118,7 +141,10 @@ object GameLauncher {
             "-Dorg.lwjgl.system.allocator=system",
             "-Djava.awt.headless=false",
             "-Dawt.toolkit=net.java.openjdk.cacio.ctc.CTCToolkit",
+            "-Djava.awt.graphicsenv=net.java.openjdk.cacio.ctc.CTCGraphicsEnvironment",
             "-Dcacio.managed.screensize=${1280}x${720}",
+            "-Dorg.lwjgl.util.NoChecks=true",
+            "-Dorg.lwjgl.opengl.Display.allowSoftwareOpenGL=true",
             "-Duser.home=${gameDir.absolutePath}",
             "-Djava.home=${jreRoot.absolutePath}", "-Dos.name=Linux", "-Dos.arch=aarch64")
         val glLib = File(ctx.applicationInfo.nativeLibraryDir, "libng_gl4es.so")
