@@ -54,27 +54,29 @@ import java.io.File
 @Composable
 fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: Int, onSelect: (Int) -> Unit, persist: () -> Unit) {
     var versions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var loadingVersions by remember { mutableStateOf(true) }
+    var versionMsg by remember { mutableStateOf("") }
+    var refreshVersions by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf("release") }
     var query by remember { mutableStateOf("") }
     var dlProgress by remember { mutableFloatStateOf(-1f) }
     var dlLabel by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { versions = store.fetchVersions() } }
+    LaunchedEffect(refreshVersions) {
+        loadingVersions = true
+        versions = withContext(Dispatchers.IO) { store.fetchVersions() }
+        loadingVersions = false
+        versionMsg = if (versions.isEmpty()) "Could not load versions. Check internet and tap Refresh."
+                     else "${versions.size} versions loaded"
+    }
     Column(Modifier.fillMaxSize()) {
         Title("Instances", "Each instance has its own game directory, mods and settings.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(onClick = { instances.add(Instance(name = "Instance ${instances.size + 1}")); persist() },
                 Modifier.defaultMinSize(minHeight = 48.dp)) {
                 Icon(Icons.Default.Add, null); Text("New instance") }
-            OutlinedTextField(query, { query = it }, label = { Text("Search versions") },
-                modifier = Modifier.widthIn(min = 180.dp, max = 320.dp), singleLine = true)
-            listOf("release", "snapshot", "old_beta", "old_alpha").forEach { f ->
-                FilterChip(filter == f, { filter = f }, label = { Text(f.replace("_", " ")) }) }
-        }
-        Spacer(Modifier.height(8.dp))
-        val selInst = instances.getOrNull(selected)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val selInst = instances.getOrNull(selected)
             Button(onClick = {
                 val v = selInst?.version ?: return@Button
                 scope.launch(Dispatchers.IO) {
@@ -90,7 +92,7 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
             }
             if (selInst != null) Text(
                 if (VersionManager.isInstalled(ctx, selInst.version)) "${selInst.version} installed (SHA-1 verified)"
-                else "${selInst.version} not downloaded yet",
+                else "${selInst.version} not downloaded yet - pick a version in the side bar",
                 color = Color(0xFFC2CED8), fontSize = 14.sp,
                 modifier = Modifier.padding(top = 14.dp))
         }
@@ -105,8 +107,6 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                 contentPadding = PaddingValues(bottom = 28.dp)) {
                 itemsIndexed(instances, key = { _, inst -> inst.id }) { i, inst ->
                     Panel {
-                        // Name gets the full card width (no Surv/ival wrap);
-                        // actions live on their own row below.
                         Text(inst.name, fontWeight = FontWeight.Bold, fontSize = 20.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
                         Text("${inst.version} · ${inst.loader} · Java ${if (inst.java == "Auto") JavaPicker.javaFor(inst.version) else inst.java} · ${inst.ramMb} MB · ${inst.playMinutes} min played",
@@ -139,52 +139,213 @@ fun InstancesScreen(store: Store, instances: MutableList<Instance>, selected: In
                     }
                 }
             }
-            Panel2(Modifier.width(210.dp).fillMaxHeight()) {
-                Text("Versions", fontWeight = FontWeight.Bold); Spacer(Modifier.height(8.dp))
-                if (versions.isEmpty()) CircularProgressIndicator()
-                val shown by remember(versions, filter, query) { derivedStateOf {
-                    versions.filter { it.second == filter && it.first.contains(query, true) }.take(120) } }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(shown, key = { it.first + it.second }) { (v, _) ->
-                        Text(v, Modifier.fillMaxWidth().clickable {
-                            instances.getOrNull(selected)?.let { it.version = v; persist() }
-                        }.defaultMinSize(minHeight = 40.dp).padding(vertical = 8.dp), fontSize = 15.sp, color = if (instances.getOrNull(selected)?.version == v) MaterialTheme.colorScheme.primary else Color.White)
+            // ---- Side version bar: search + filters + scrollable list ----
+            Panel2(Modifier.width(250.dp).fillMaxHeight()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Versions", fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                        modifier = Modifier.weight(1f))
+                    IconButton(onClick = { refreshVersions++ }) {
+                        Icon(Icons.Default.Refresh, "Refresh versions") }
+                }
+                OutlinedTextField(query, { query = it }, label = { Text("Search versions") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf("release", "snapshot", "old_beta", "old_alpha").forEach { f ->
+                        FilterChip(filter == f, { filter = f },
+                            label = { Text(f.replace("_", " "), fontSize = 13.sp) }) }
+                }
+                Spacer(Modifier.height(6.dp))
+                val shown = remember(versions, filter, query) {
+                    versions.filter { it.second == filter && it.first.contains(query, true) }.take(300)
+                }
+                Text(when {
+                    loadingVersions -> "Loading versions..."
+                    shown.isEmpty() -> "No $filter versions match \"$query\"."
+                    else -> "${shown.size} ${filter.replace("_", " ")} versions - tap to select"
+                }, color = Color(0xFFC2CED8), fontSize = 13.sp)
+                if (loadingVersions) {
+                    Spacer(Modifier.height(10.dp)); CircularProgressIndicator()
+                }
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(shown, key = { it.first + it.second }) { (v, type) ->
+                        val isSel = instances.getOrNull(selected)?.version == v
+                        val installed = remember(v, dlLabel) { VersionManager.isInstalled(ctx, v) }
+                        Row(Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSel) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                        else Color.Transparent)
+                            .clickable {
+                                instances.getOrNull(selected)?.let { it.version = v; persist() }
+                            }
+                            .defaultMinSize(minHeight = 44.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(v, fontSize = 15.sp, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, softWrap = false,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSel) MaterialTheme.colorScheme.primary else Color.White)
+                                Text(type.replace("_", " ") + if (installed) " · installed" else "",
+                                    fontSize = 12.sp, color = Color(0xFF93A3B0))
+                            }
+                            if (installed) Icon(Icons.Default.CheckCircle, "Installed",
+                                tint = Color(0xFF44BD32), modifier = Modifier.size(20.dp))
+                            if (isSel) Icon(Icons.Default.Check, "Selected",
+                                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
+                if (versionMsg.isNotEmpty())
+                    Text(versionMsg, color = Color(0xFF93A3B0), fontSize = 12.sp)
             }
         }
     }
 }
 @Composable fun Panel2(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0B0B)),
-        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) { Column(Modifier.padding(14.dp), content = content) }
+        border = BorderStroke(1.dp, Color(0xFF2A2A2A))) { Column(Modifier.fillMaxSize().padding(14.dp), content = content) }
 }
 
 @Composable
 fun ModsScreen(inst: Instance?, persist: () -> Unit) {
-    var query by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<String>>(emptyList()) }
-    var msg by remember { mutableStateOf("Search Modrinth for mods compatible with ${inst?.version ?: "your version"}.") }
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize()) {
-        Title("Mods", "Modrinth browser. Loader: ${inst?.loader ?: "Vanilla"}")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(query, { query = it }, label = { Text("Search mods") }, modifier = Modifier.weight(1f))
-            Button(onClick = { scope.launch(Dispatchers.IO) {
-                try {
-                    val url = "https://api.modrinth.com/v2/search?query=" + Uri.encode(query) + "&limit=20"
-                    val text = java.net.URL(url).readText()
-                    val hits = org.json.JSONObject(text).getJSONArray("hits")
-                    results = (0 until hits.length()).map { val o = hits.getJSONObject(it)
-                        o.getString("title") + " — " + o.optString("description").take(90) }
-                    msg = "${results.size} results"
-                } catch (e: Exception) { msg = "Search failed: ${e.message}" }
-            } }, Modifier.defaultMinSize(minHeight = 52.dp)) { Text("Search") }
+    var query by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf("mod") } // mod | modpack
+    var loader by remember(inst?.id) {
+        mutableStateOf(if (inst != null && inst.loader != "Vanilla") inst.loader else "Fabric") }
+    var matchVersion by remember { mutableStateOf(true) }
+    var results by remember { mutableStateOf<List<ModHit>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var busySlug by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableFloatStateOf(-1f) }
+    var msg by remember { mutableStateOf(
+        "Search Modrinth for mods and modpacks for ${inst?.version ?: "your version"}. Downloads install straight into this instance.") }
+
+    fun search() {
+        searching = true; msg = "Searching Modrinth..."
+        scope.launch(Dispatchers.IO) {
+            try {
+                val hits = Modrinth.search(query.trim(), tab,
+                    if (tab == "mod") loader else null,
+                    if (matchVersion) inst?.version else null)
+                withContext(Dispatchers.Main) {
+                    results = hits; searching = false
+                    msg = if (hits.isEmpty())
+                        "No ${if (tab == "mod") "mods" else "modpacks"} found. Try another search, loader, or turn off version match."
+                    else "${hits.size} ${if (tab == "mod") "mods" else "modpacks"} found"
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { searching = false; msg = "Search failed: ${e.message}" }
+            }
         }
-        Spacer(Modifier.height(10.dp)); Text(msg, color = Color(0xFFC2CED8))
+    }
+    LaunchedEffect(tab) { search() }
+
+    val packPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && inst != null) {
+            busySlug = "import"; progress = 0f; msg = "Importing modpack..."
+            scope.launch(Dispatchers.IO) {
+                val tmp = File(ctx.cacheDir, "imported.mrpack")
+                val copied = runCatching {
+                    ctx.contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { input.copyTo(it) } } != null
+                }.getOrDefault(false)
+                val result = if (!copied) "Could not read the selected .mrpack file."
+                    else Modrinth.importMrpack(tmp, instanceDir(ctx, inst)) { p, l ->
+                        scope.launch(Dispatchers.Main) { progress = p; msg = l } }
+                withContext(Dispatchers.Main) { busySlug = null; progress = -1f; msg = result }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Title("Mods & Modpacks",
+            "Instance: ${inst?.name ?: "none"} · Minecraft ${inst?.version ?: "-"} · Loader ${inst?.loader ?: "Vanilla"}")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(tab == "mod", { tab = "mod" }, label = { Text("Mods") })
+            FilterChip(tab == "modpack", { tab = "modpack" }, label = { Text("Modpacks") })
+            if (tab == "mod") listOf("Fabric", "Forge", "Quilt", "NeoForge", "Any").forEach { l ->
+                FilterChip(loader == l, { loader = l }, label = { Text(l) }) }
+            FilterChip(matchVersion, { matchVersion = !matchVersion },
+                label = { Text("Match ${inst?.version ?: "version"}") })
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(query, { query = it },
+                label = { Text(if (tab == "mod") "Search mods (e.g. sodium)" else "Search modpacks") },
+                modifier = Modifier.weight(1f), singleLine = true)
+            Button(onClick = { search() }, enabled = !searching,
+                modifier = Modifier.defaultMinSize(minHeight = 52.dp)) {
+                Icon(Icons.Default.Search, null); Spacer(Modifier.width(6.dp)); Text("Search") }
+            if (tab == "modpack") OutlinedButton(onClick = { packPicker.launch("*/*") },
+                enabled = inst != null && busySlug == null,
+                modifier = Modifier.defaultMinSize(minHeight = 52.dp)) {
+                Icon(Icons.Default.UploadFile, null); Spacer(Modifier.width(6.dp))
+                Text("Import .mrpack") }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (progress >= 0f) LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth())
+        Text(msg, color = Color(0xFFCFE8FA), fontSize = 14.sp, lineHeight = 20.sp)
+        Spacer(Modifier.height(8.dp))
+        if (results.isEmpty() && !searching)
+            Text("Nothing here yet. Search above, or switch Mods / Modpacks.",
+                color = Color(0xFFC2CED8), fontSize = 15.sp)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(results, key = { it }) { r -> Panel { Text(r, fontSize = 15.sp, lineHeight = 20.sp) } }
+            items(results, key = { it.slug + it.projectType }) { hit ->
+                Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (hit.projectType == "modpack") Icons.Default.Inventory2
+                             else Icons.Default.Extension, null,
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(hit.title, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+                            Text(hit.description.take(120), color = Color(0xFFC2CED8),
+                                fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
+                            Text("${hit.downloads} downloads · ${hit.projectType}",
+                                color = Color(0xFF93A3B0), fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Button(onClick = {
+                            if (inst == null) { msg = "Select an instance first."; return@Button }
+                            busySlug = hit.slug; progress = 0f
+                            msg = "Downloading ${hit.title}..."
+                            scope.launch(Dispatchers.IO) {
+                                val result = runCatching {
+                                    if (hit.projectType == "modpack")
+                                        Modrinth.downloadModpack(hit.slug,
+                                            if (matchVersion) inst.version else null,
+                                            File(instanceDir(ctx, inst), "modpacks"),
+                                            instanceDir(ctx, inst)) { p, l ->
+                                            scope.launch(Dispatchers.Main) { progress = p; msg = l } }
+                                    else
+                                        Modrinth.downloadMod(hit.slug, loader,
+                                            if (matchVersion) inst.version else null,
+                                            File(instanceDir(ctx, inst), "mods")) { d, t ->
+                                            scope.launch(Dispatchers.Main) {
+                                                progress = if (t > 0) d.toFloat() / t else 0f
+                                                msg = "${hit.title} · ${formatBytes(d)}" +
+                                                    if (t > 0) " / ${formatBytes(t)}" else "" } }
+                                }.getOrElse { "Download failed: ${it.message}" }
+                                withContext(Dispatchers.Main) {
+                                    busySlug = null; progress = -1f; msg = result; persist() }
+                            }
+                        }, enabled = busySlug == null,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                            Icon(Icons.Default.Download, null); Spacer(Modifier.width(6.dp))
+                            Text(if (busySlug == hit.slug) "Working..."
+                                 else if (hit.projectType == "modpack") "Install pack" else "Download") }
+                    }
+                }
+            }
         }
     }
 }

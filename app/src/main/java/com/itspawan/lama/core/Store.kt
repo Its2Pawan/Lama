@@ -88,12 +88,21 @@ class Store(val ctx: Context) {
             cache.writeText(text); parseVersions(text)
         } catch (e: Exception) {
             if (cache.exists()) parseVersions(cache.readText())
-            else listOf("1.21.4" to "release", "1.20.1" to "release", "1.16.5" to "release", "1.12.2" to "release", "1.8.9" to "release")
+            else listOf(
+                "1.21.4" to "release", "1.21.1" to "release", "1.20.6" to "release",
+                "1.20.1" to "release", "1.19.4" to "release", "1.18.2" to "release",
+                "1.17.1" to "release", "1.16.5" to "release", "1.15.2" to "release",
+                "1.14.4" to "release", "1.13.2" to "release", "1.12.2" to "release",
+                "1.11.2" to "release", "1.10.2" to "release", "1.9.4" to "release",
+                "1.8.9" to "release", "1.7.10" to "release",
+                "24w46a" to "snapshot", "23w51b" to "snapshot", "22w13a" to "snapshot",
+                "b1.7.3" to "old_beta", "b1.8.1" to "old_beta",
+                "a1.2.6" to "old_alpha", "rd-132211" to "old_alpha")
         }
     }
     private fun parseVersions(text: String): List<Pair<String, String>> {
         val arr = JSONObject(text).getJSONArray("versions"); val out = mutableListOf<Pair<String, String>>()
-        for (i in 0 until minOf(arr.length(), 400)) { val o = arr.getJSONObject(i); out += o.getString("id") to o.getString("type") }
+        for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); out += o.getString("id") to o.getString("type") }
         return out
     }
 
